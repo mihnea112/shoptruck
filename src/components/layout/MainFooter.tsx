@@ -51,6 +51,11 @@ export function MainFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/blog" className="hover:text-blue-600 transition">
+                  Blog
+                </Link>
+              </li>
+              <li>
                 <Link href="/faq" className="hover:text-blue-600 transition">
                   Întrebări frecvente
                 </Link>
