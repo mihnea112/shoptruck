@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { Montserrat } from "next/font/google";
 import { CookieConsent } from "@/components/CookieConsent";
+import { ScriptInjector } from "@/components/ScriptInjector";
 import { WelcomeGame } from "@/components/WelcomeGame";
 
 const montserrat = Montserrat({
@@ -25,6 +26,7 @@ export default function RootLayout({
       <body className={montserrat.className}>
         {children}
         <CookieConsent />
+        <ScriptInjector />
         <WelcomeGame />
       </body>
     </html>

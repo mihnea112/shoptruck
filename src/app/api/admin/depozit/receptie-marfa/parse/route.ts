@@ -422,6 +422,86 @@ If there's a discount column (reducere/discount %), use the discounted price (pr
 }
 
 /* ════════════════════════════════════════════════════════════════
+   DOCUMENT HEADER — invoice number + supplier
+   ════════════════════════════════════════════════════════════════ */
+
+type DocHeader = { documentNumber: string; supplierName: string };
+
+const SUPPLIER_NAMES: Record<string, string> = {
+  inter_cars: "Inter Cars",
+  ad_auto_total: "AD Auto Total",
+};
+
+/** Invoice number(s) from the CSV column; several invoices in one file are joined. */
+function csvDocumentNumber(text: string): string {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  const col = parseCsvLine(lines[0] || "").findIndex((h) => /^(nr\.? factura|factura fiscala)$/i.test(h));
+  if (col < 0) return "";
+  const values = lines.slice(1).map((l) => parseCsvLine(l)[col] || "").filter((v) => /\d/.test(v));
+  return [...new Set(values)].join(", ");
+}
+
+/** Invoice number from PDF text: "Factura [fiscala] [seria X] nr. Y" */
+function pdfDocumentNumber(text: string): string {
+  const m = text.match(
+    /(?:factur[aă](?:\s+fiscal[aă])?|invoice)\s*(?:seri[ae]\s*:?\s*([A-Z]{1,8})\s*)?(?:nr|num[aă]r(?:ul)?|no)\b\.?\s*(?:factur[aă]\s*)?:?\s*([A-Z0-9][A-Z0-9\-\/]{2,24})/i
+  );
+  if (!m || !/\d{3}/.test(m[2])) return "";
+  return [m[1], m[2]].filter(Boolean).join(" ");
+}
+
+async function extractHeaderWithGemini(pdfBase64: string): Promise<DocHeader | null> {
+  const apiKey = process.env.GOOGLE_API_KEY;
+  if (!apiKey) return null;
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { inlineData: { mimeType: "application/pdf", data: pdfBase64 } },
+                {
+                  text: `This is a Romanian supplier invoice (factura). Return ONLY a JSON object:
+{"documentNumber":"invoice series and number","supplierName":"company that ISSUED the invoice (furnizor)"}
+The supplier is never the buyer (AUTO-TRUCK is the buyer). Use "" for anything you cannot read.`,
+                },
+              ],
+            },
+          ],
+          generationConfig: { temperature: 0, responseMimeType: "application/json" },
+        }),
+      }
+    );
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || "");
+    return {
+      documentNumber: String(parsed?.documentNumber || "").trim().slice(0, 100),
+      supplierName: String(parsed?.supplierName || "").trim().slice(0, 200),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function readPdfHeader(text: string, pdfBase64: string): Promise<DocHeader> {
+  let documentNumber = pdfDocumentNumber(text);
+  let supplierName = SUPPLIER_NAMES[detectSupplier(text)] || "";
+  if (!documentNumber || !supplierName) {
+    const ai = await extractHeaderWithGemini(pdfBase64);
+    documentNumber = documentNumber || ai?.documentNumber || "";
+    supplierName = supplierName || ai?.supplierName || "";
+  }
+  return { documentNumber, supplierName };
+}
+
+/* ════════════════════════════════════════════════════════════════
    PRODUCT MATCHING — find existing products by code/SKU/name
    ════════════════════════════════════════════════════════════════ */
 
@@ -544,9 +624,14 @@ export async function POST(req: Request) {
       if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
 
       const result = parseCsv(text);
+      const header: DocHeader = {
+        documentNumber: csvDocumentNumber(text),
+        supplierName: SUPPLIER_NAMES[result?.supplier || ""] || "",
+      };
       if (!result || !result.items.length) {
         return json({
           ok: true,
+          ...header,
           items: [],
           supplier: result?.supplier || "unknown",
           rawText: text.slice(0, 5000),
@@ -555,7 +640,7 @@ export async function POST(req: Request) {
       }
 
       const enriched = await matchProducts(result.items, result.supplier);
-      return json({ ok: true, items: enriched, supplier: result.supplier, rawText: text.slice(0, 5000) });
+      return json({ ok: true, ...header, items: enriched, supplier: result.supplier, rawText: text.slice(0, 5000) });
     }
 
     /* ── PDF path ── */
@@ -568,6 +653,9 @@ export async function POST(req: Request) {
       // pdf-parse can fail on some PDFs, continue
     }
 
+    const pdfBase64 = buffer.toString("base64");
+    const header = await readPdfHeader(pdfText, pdfBase64);
+
     // Step 2: If we got meaningful text, parse it with regex
     if (pdfText && pdfText.trim().length >= 30) {
       const supplier = detectSupplier(pdfText);
@@ -575,22 +663,22 @@ export async function POST(req: Request) {
 
       if (parsedItems.length) {
         const enriched = await matchProducts(parsedItems, supplier);
-        return json({ ok: true, items: enriched, supplier, rawText: pdfText.slice(0, 5000) });
+        return json({ ok: true, ...header, items: enriched, supplier, rawText: pdfText.slice(0, 5000) });
       }
     }
 
     // Step 3: Last resort — Gemini vision (for scanned PDFs or when regex failed)
-    const pdfBase64 = buffer.toString("base64");
     const geminiResult = await extractWithGemini(pdfBase64);
     if (geminiResult && geminiResult.items.length) {
       const supplier = detectSupplier(geminiResult.rawText) || "unknown";
       const enriched = await matchProducts(geminiResult.items, supplier);
-      return json({ ok: true, items: enriched, supplier, rawText: geminiResult.rawText.slice(0, 5000) });
+      return json({ ok: true, ...header, items: enriched, supplier, rawText: geminiResult.rawText.slice(0, 5000) });
     }
 
     // Nothing worked
     return json({
       ok: true,
+      ...header,
       items: [],
       supplier: detectSupplier(pdfText),
       rawText: pdfText.slice(0, 5000),

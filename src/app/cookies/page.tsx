@@ -1,3 +1,4 @@
+import { CookieSettingsButton } from "@/components/CookieSettingsButton";
 import { LegalPageLayout } from "@/components/layout/LegalPageLayout";
 
 export const metadata = {
@@ -51,6 +52,9 @@ export default function CookiesPage() {
       </table>
 
       <h2>Controlul cookie-urilor</h2>
+      <p>
+        <CookieSettingsButton />
+      </p>
       <p>
         Cele mai multe browsere sunt setate automat pentru a accepta
         cookie-urile, dar de obicei puteți modifica setările browserului

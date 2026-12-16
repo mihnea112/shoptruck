@@ -218,6 +218,9 @@ export function ReceptieMarfaClient() {
         return;
       }
       setRawText(data.rawText || "");
+      // Prefill from the document; keep what was typed if nothing was detected
+      if (data.documentNumber) setDocumentNumber(data.documentNumber);
+      if (data.supplierName) setSupplierName(data.supplierName);
       if (!data.items?.length) {
         setError(
           data.message ||
