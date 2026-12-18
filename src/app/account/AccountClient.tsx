@@ -551,7 +551,7 @@ function OffersSection() {
               <span className="text-sm font-semibold text-slate-900">{formatRON(o.totalGross)}</span>
             </div>
             {o.validUntil && (
-              <p className="text-xs text-slate-500 mt-1">Valabilă până: {formatDate(o.validUntil)}</p>
+              <p className="text-xs text-slate-600 mt-1">Valabilă până: {formatDate(o.validUntil)}</p>
             )}
             <div className="mt-3 pt-2 border-t border-slate-100">
               <OfferDownloadBtn offerId={o.id} />
@@ -791,7 +791,7 @@ function OrdersSection() {
                 </span>
               )}
             </div>
-            <div className="text-xs text-slate-500 mb-2">{o.itemsCount} produs{o.itemsCount !== 1 ? "e" : ""}</div>
+            <div className="text-xs text-slate-600 mb-2">{o.itemsCount} produs{o.itemsCount !== 1 ? "e" : ""}</div>
             <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
               <span className="text-sm font-semibold text-slate-900">{formatRON(o.totalGross)}</span>
               <OrderInvoiceBtn orderId={o.id} />

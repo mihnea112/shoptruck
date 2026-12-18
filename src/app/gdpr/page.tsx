@@ -159,7 +159,7 @@ export default function GDPRPage() {
         publicate pe această pagină cu data ultimei actualizări.
       </p>
 
-      <p className="text-xs text-slate-500 mt-8">
+      <p className="text-xs text-slate-600 mt-8">
         Ultima actualizare: Septembrie 2026
       </p>
     </LegalPageLayout>

@@ -6,7 +6,7 @@ export function MainFooter() {
   return (
     <footer className="border-t border-slate-200 bg-slate-50">
       {/* Main Footer Content */}
-      <div className="w-full px-6 py-12 lg:px-10 xl:px-16">
+      <div className="w-full px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
           {/* Company Info */}
           <div className="space-y-4">
@@ -56,23 +56,8 @@ export function MainFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/faq" className="hover:text-blue-600 transition">
-                  Întrebări frecvente
-                </Link>
-              </li>
-              <li>
-                <Link href="/shipping" className="hover:text-blue-600 transition">
-                  Politica de livrare
-                </Link>
-              </li>
-              <li>
                 <Link href="/returns" className="hover:text-blue-600 transition">
                   Politica de retur
-                </Link>
-              </li>
-              <li>
-                <Link href="/track-order" className="hover:text-blue-600 transition">
-                  Urmărește comanda
                 </Link>
               </li>
             </ul>
@@ -100,11 +85,6 @@ export function MainFooter() {
               <li>
                 <Link href="/gdpr" className="hover:text-blue-600 transition">
                   GDPR & Date personale
-                </Link>
-              </li>
-              <li>
-                <Link href="/complaints" className="hover:text-blue-600 transition">
-                  Procedura reclamații
                 </Link>
               </li>
             </ul>
@@ -135,7 +115,7 @@ export function MainFooter() {
 
       {/* Bottom Footer */}
       <div className="border-t border-slate-200 bg-white">
-        <div className="w-full px-6 py-6 lg:px-10 xl:px-16 text-xs text-slate-500">
+        <div className="w-full px-6 py-6 lg:px-10 xl:px-16 text-xs text-slate-600">
           <p>
             © {currentYear} <span className="font-semibold text-slate-600">ShopTruck.ro</span> · Toate drepturile rezervate
           </p>

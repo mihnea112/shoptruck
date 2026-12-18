@@ -49,8 +49,7 @@ export async function PATCH(req: Request) {
     await sql`
       UPDATE profile SET
         roles      = CASE WHEN ${roles !== null} THEN ${roles}::text[]   ELSE roles      END,
-        is_active  = CASE WHEN ${isActive !== null} THEN ${isActive}     ELSE is_active  END,
-        updated_at = now()
+        is_active  = CASE WHEN ${isActive !== null} THEN ${isActive}     ELSE is_active  END
       WHERE user_id = ${userId}::uuid
     `;
 

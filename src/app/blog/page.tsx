@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { MainHeader } from "@/components/layout/MainHeader";
 import { MainFooter } from "@/components/layout/MainFooter";
 
@@ -23,12 +24,12 @@ export default async function BlogPage() {
   return (
     <>
       <MainHeader />
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:py-12">
-        <h1 className="mb-8 text-2xl font-bold text-slate-900 sm:text-3xl">Blog</h1>
+      <PageHeader title="Blog" />
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
         {posts.length === 0 ? (
           <p className="text-slate-700">Niciun articol încă.</p>
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {posts.map((p) => (
               <Link key={p.slug} href={`/blog/${p.slug}`} className="overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:shadow-lg">
                 {p.cover_url && (

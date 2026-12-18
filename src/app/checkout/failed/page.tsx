@@ -12,7 +12,6 @@ export default function PaymentFailedPage() {
       <MainHeader />
       <main className="mx-auto max-w-2xl px-4 py-12 text-center">
         <div className="rounded-2xl border border-red-200 bg-red-50 p-8 sm:p-12">
-          <div className="mb-4 text-5xl">❌</div>
           <h1 className="mb-2 text-2xl font-bold text-slate-900">
             Plata nu a fost procesată
           </h1>

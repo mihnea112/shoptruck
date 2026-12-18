@@ -11,7 +11,7 @@ function json(data: any, status = 200) {
 
 export async function GET(req: Request) {
   try {
-    await requireStaff(req, ["admin"]);
+    await requireStaff(req, ["admin", "marketing"]);
 
     const { searchParams } = new URL(req.url);
     const campaignId = searchParams.get("campaign_id");

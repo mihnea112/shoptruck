@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { MainHeader } from "@/components/layout/MainHeader";
 import { MainFooter } from "@/components/layout/MainFooter";
 import { getSessionUser } from "@/lib/auth/server";
@@ -19,7 +20,7 @@ export default async function CartPage() {
       <main className="flex-1 w-full">
         {/* BREADCRUMBS */}
         <section className="border-b border-slate-200 bg-white/80 w-full">
-          <div className="w-full px-4 sm:px-6 md:px-8 lg:px-10 xl:px-16 py-3 sm:py-4 text-sm text-slate-500">
+          <div className="w-full px-4 sm:px-6 lg:px-8 py-3 sm:py-4 text-sm text-slate-600">
             <nav className="flex flex-wrap items-center gap-1 text-xs">
               <Link href="/" className="hover:text-slate-800 transition">
                 Acasă
@@ -30,16 +31,13 @@ export default async function CartPage() {
           </div>
         </section>
 
+        <PageHeader title="Coșul meu" subtitle="Verifică produsele înainte de plată" />
+
         {/* CONTENT */}
         <section className="border-b border-slate-200 bg-white w-full">
-          <div className="w-full px-4 sm:px-6 md:px-8 lg:px-10 xl:px-16 py-6 sm:py-8 md:py-10">
+          <div className="w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 md:py-10">
             <div className="w-full">
-              <h1 className="mb-2 text-2xl font-semibold text-slate-900">
-                Coșul meu
-              </h1>
-              <p className="mb-6 text-sm text-slate-600">
-                Revizuiți și actualizați comandile înainte de plată
-              </p>
+
 
               {/* Cart Client Component */}
               <CartClient />

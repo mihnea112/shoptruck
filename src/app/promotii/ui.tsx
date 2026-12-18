@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { MainHeader } from "@/components/layout/MainHeader";
 import { MainFooter } from "@/components/layout/MainFooter";
 
@@ -57,18 +58,10 @@ export default function PromotionsPageUI() {
     <div className="flex flex-col min-h-screen bg-slate-50">
       <MainHeader />
 
-      {/* Header/Banner */}
-      <div className="bg-gradient-to-r from-amber-500 to-orange-500 py-12 text-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <h1 className="text-4xl font-bold">🎉 Promotii Speciale</h1>
-          <p className="mt-2 text-lg text-red-100">
-            Descoperi ofertele exclusive ale magazinului nostru
-          </p>
-        </div>
-      </div>
+      <PageHeader title="Promoții" subtitle="Produsele aflate acum la reducere" />
 
       {/* Content */}
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <div className="w-full px-4 sm:px-6 lg:px-8 flex-1 py-8 lg:py-12">
         {loading ? (
           <div className="text-center py-20">
             <p className="text-slate-600">Se incarca promotiile...</p>
@@ -118,14 +111,14 @@ export default function PromotionsPageUI() {
                         />
                       ) : (
                         <div className="flex h-48 items-center justify-center bg-slate-200">
-                          <span className="text-slate-400">No image</span>
+                          <span className="text-slate-600">No image</span>
                         </div>
                       )}
                     </div>
 
                     <div className="p-4">
                       {/* Brand & Category */}
-                      <div className="mb-2 text-xs text-slate-500">
+                      <div className="mb-2 text-xs text-slate-600">
                         {product.brand_name && (
                           <>
                             <span>{product.brand_name}</span>
@@ -143,14 +136,14 @@ export default function PromotionsPageUI() {
                       </h3>
 
                       {/* SKU */}
-                      <div className="mb-3 text-xs text-slate-500">
+                      <div className="mb-3 text-xs text-slate-600">
                         SKU: {product.sku}
                       </div>
 
                       {/* Prices */}
                       <div className="mb-3 space-y-1">
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-slate-500 line-through">
+                          <span className="text-sm font-medium text-slate-600 line-through">
                             {originalPrice} RON
                           </span>
                           <span className="font-bold text-green-600">
@@ -160,12 +153,12 @@ export default function PromotionsPageUI() {
 
                         {/* Savings */}
                         <div className="text-xs text-emerald-600">
-                          💚 Economisezi {savings.toFixed(0)} RON
+                          Economisezi {savings.toFixed(0)} RON
                         </div>
                       </div>
 
                       {/* CTA Button */}
-                      <button className="w-full rounded-lg bg-orange-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-orange-700">
+                      <button className="w-full rounded-lg bg-[#feab1f] px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-[#ffbd4d]">
                         Vezi detalii
                       </button>
                     </div>

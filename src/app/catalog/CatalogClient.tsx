@@ -155,7 +155,7 @@ function ProductCard({ p }: { p: Product }) {
           {p.name}
         </h3>
         {p.sku && (
-          <div className="mt-1 font-mono text-[11px] text-slate-400">
+          <div className="mt-1 font-mono text-[11px] text-slate-600">
             {p.sku}
           </div>
         )}
@@ -168,7 +168,7 @@ function ProductCard({ p }: { p: Product }) {
             if (hasAnyDiscount) {
               return (
                 <div className="space-y-1">
-                  <div className="text-sm font-medium text-slate-500 line-through">
+                  <div className="text-sm font-medium text-slate-600 line-through">
                     {fmtRON(p.price_gross)}
                   </div>
                   <div className="text-lg font-bold text-green-600">
@@ -353,32 +353,22 @@ export default function CatalogClient() {
     <div className="flex flex-col min-h-screen bg-slate-50">
       <MainHeader />
 
-      {/* Page header */}
       <div className="border-b border-slate-200 bg-white">
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-4">
-          {/* Bottom row: title + count + sort */}
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-baseline gap-2 min-w-0">
-              <h1 className="text-base font-bold text-slate-900 whitespace-nowrap">
-                Catalog Piese
-              </h1>
-              {!loading && (
-                <span className="text-sm text-slate-400 truncate">
-                  {total} produse
-                </span>
-              )}
-            </div>
+        <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Catalog piese</h1>
+            {!loading && <span className="text-sm text-slate-700">{total.toLocaleString("ro-RO")} produse</span>}
+          </div>
             <select
               value={sort}
               onChange={(e) => handleSort(e.target.value)}
-              className="flex-shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20"
+              className="flex-shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900 text-sm outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20"
             >
               <option value="newest">Cele mai noi</option>
               <option value="price_asc">Pret crescator</option>
               <option value="price_desc">Pret descrescator</option>
               <option value="name">Alfabetic</option>
             </select>
-          </div>
         </div>
       </div>
 
@@ -414,7 +404,7 @@ export default function CatalogClient() {
             {/* Categories */}
             {parentCategories.length > 0 && (
               <div className="mb-6">
-                <div className="mb-3 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                <div className="mb-3 text-[11px] font-bold uppercase tracking-widest text-slate-600">
                   Categorii
                 </div>
                 <ul className="space-y-1">
@@ -493,11 +483,11 @@ export default function CatalogClient() {
                   onClick={() => setExpandedBrands(!expandedBrands)}
                   className="mb-3 flex w-full items-center justify-between"
                 >
-                  <div className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                  <div className="text-[11px] font-bold uppercase tracking-widest text-slate-600">
                     Marca
                   </div>
                   <svg
-                    className={`w-4 h-4 text-slate-400 transition-transform ${expandedBrands ? "rotate-180" : ""}`}
+                    className={`w-4 h-4 text-slate-600 transition-transform ${expandedBrands ? "rotate-180" : ""}`}
                     fill="none"
                     stroke="currentColor"
                     viewBox="0 0 24 24"
@@ -619,7 +609,7 @@ export default function CatalogClient() {
                 <div className="text-base font-semibold text-slate-700">
                   Niciun produs gasit
                 </div>
-                <p className="mt-1 text-sm text-slate-400">
+                <p className="mt-1 text-sm text-slate-600">
                   Incearca alte cuvinte cheie sau sterge filtrele.
                 </p>
                 {hasFilters && (

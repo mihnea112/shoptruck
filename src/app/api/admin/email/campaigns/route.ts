@@ -24,7 +24,7 @@ type Campaign = {
 
 export async function GET(req: Request) {
   try {
-    await requireStaff(req, ["admin"]);
+    await requireStaff(req, ["admin", "marketing"]);
 
     const { searchParams } = new URL(req.url);
     const limit = Math.min(Math.max(Number(searchParams.get("limit") || 50), 1), 200);
@@ -80,7 +80,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const user = await requireStaff(req, ["admin"]);
+    const user = await requireStaff(req, ["admin", "marketing"]);
 
     const ct = req.headers.get("content-type") || "";
     if (!ct.includes("application/json")) {

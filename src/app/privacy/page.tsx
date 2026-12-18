@@ -114,7 +114,7 @@ export default function PrivacyPage() {
         Telefon: <a href="tel:0256244136">0256/244136</a>
       </p>
 
-      <p className="text-xs text-slate-500 mt-8">
+      <p className="text-xs text-slate-600 mt-8">
         Ultima actualizare: Septembrie 2026
       </p>
     </LegalPageLayout>

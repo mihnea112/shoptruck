@@ -12,7 +12,7 @@ function json(data: any, status = 200) {
 
 export async function POST(req: Request) {
   try {
-    await requireStaff(req, ["admin"]);
+    await requireStaff(req, ["admin", "marketing"]);
 
     const ct = req.headers.get("content-type") || "";
     if (!ct.includes("application/json")) {

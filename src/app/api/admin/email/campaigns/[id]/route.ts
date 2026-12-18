@@ -14,7 +14,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireStaff(req, ["admin"]);
+    await requireStaff(req, ["admin", "marketing"]);
 
     const { id } = await params;
     const campaignId = id;
@@ -62,7 +62,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireStaff(req, ["admin"]);
+    await requireStaff(req, ["admin", "marketing"]);
 
     const { id } = await params;
     const campaignId = id;
@@ -185,7 +185,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireStaff(req, ["admin"]);
+    await requireStaff(req, ["admin", "marketing"]);
 
     const { id } = await params;
     const campaignId = id;

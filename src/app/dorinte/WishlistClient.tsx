@@ -25,7 +25,7 @@ export default function WishlistClient() {
   if (!mounted) {
     return (
       <div className="py-12 text-center">
-        <div className="text-sm text-slate-500">Se încarcă...</div>
+        <div className="text-sm text-slate-600">Se încarcă...</div>
       </div>
     );
   }
@@ -33,7 +33,7 @@ export default function WishlistClient() {
   if (isLoading) {
     return (
       <div className="py-12 text-center">
-        <div className="text-sm text-slate-500">Se încarcă dorințele...</div>
+        <div className="text-sm text-slate-600">Se încarcă dorințele...</div>
       </div>
     );
   }
@@ -116,7 +116,7 @@ export default function WishlistClient() {
                   {item.final_price < item.price_gross ? (
                     <div className="space-y-1">
                       <div className="flex items-center justify-end gap-2">
-                        <span className="text-sm text-slate-500 line-through">
+                        <span className="text-sm text-slate-600 line-through">
                           {formatRON(item.price_gross)}
                         </span>
                         <span className="font-semibold text-green-600">
@@ -177,18 +177,18 @@ export default function WishlistClient() {
                 <h3 className="font-medium text-slate-900 truncate">
                   {item.name}
                 </h3>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-slate-600 mt-1">
                   {item.brand_name || "—"}
                 </p>
                 {item.primary_code && (
-                  <p className="text-xs font-mono text-slate-500 mt-1">
+                  <p className="text-xs font-mono text-slate-600 mt-1">
                     {item.primary_code}
                   </p>
                 )}
                 <div className="mt-2">
                   {item.final_price < item.price_gross ? (
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm text-slate-500 line-through">
+                      <span className="text-sm text-slate-600 line-through">
                         {formatRON(item.price_gross)}
                       </span>
                       <span className="font-semibold text-green-600">

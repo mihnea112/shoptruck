@@ -367,7 +367,7 @@ export default function CheckoutClient() {
                     value={form.shipping_address}
                     onChange={handleChange}
                     required
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
                     placeholder="Strada, Nr., Bloc, Scara, Ap."
                   />
                 </div>
@@ -380,7 +380,7 @@ export default function CheckoutClient() {
                     value={form.shipping_city}
                     onChange={handleChange}
                     required
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
                     placeholder="București"
                   />
                 </div>
@@ -392,7 +392,7 @@ export default function CheckoutClient() {
                     name="shipping_postal_code"
                     value={form.shipping_postal_code}
                     onChange={handleChange}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
                     placeholder="010101"
                   />
                 </div>
@@ -404,7 +404,7 @@ export default function CheckoutClient() {
                     name="shipping_country"
                     value={form.shipping_country}
                     onChange={handleChange}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
                   />
                 </div>
               </div>
@@ -426,7 +426,7 @@ export default function CheckoutClient() {
                 onChange={handleChange}
                 required
                 type="tel"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
                 placeholder="07xx xxx xxx"
               />
             </div>
@@ -446,7 +446,7 @@ export default function CheckoutClient() {
                   name="billing_name"
                   value={form.billing_name}
                   onChange={handleChange}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
                   placeholder="SC Exemplu SRL"
                 />
               </div>
@@ -460,7 +460,7 @@ export default function CheckoutClient() {
                       name="billing_tax_id"
                       value={form.billing_tax_id}
                       onChange={handleChange}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
                       placeholder="RO12345678"
                     />
                   </div>
@@ -472,7 +472,7 @@ export default function CheckoutClient() {
                       name="billing_reg_no"
                       value={form.billing_reg_no}
                       onChange={handleChange}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
                       placeholder="J40/1234/2024"
                     />
                   </div>
@@ -544,7 +544,7 @@ export default function CheckoutClient() {
               value={form.notes}
               onChange={handleChange}
               rows={3}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none resize-none"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none resize-none"
               placeholder="Instrucțiuni speciale de livrare, mențiuni pentru comandă..."
             />
           </section>
@@ -621,7 +621,7 @@ export default function CheckoutClient() {
                     <div className="text-xs text-slate-700">
                       {item.final_price < item.price_gross ? (
                         <span className="flex items-center gap-1.5 flex-wrap">
-                          <span className="line-through text-slate-500">{formatRON(item.price_gross)}</span>
+                          <span className="line-through text-slate-600">{formatRON(item.price_gross)}</span>
                           <span className="text-green-600 font-medium">{formatRON(item.final_price)}</span>
                           <span>× {item.quantity}</span>
                         </span>
@@ -703,7 +703,7 @@ export default function CheckoutClient() {
               className={`
                 mt-6 w-full py-3 rounded-full font-semibold text-center transition
                 ${submitting
-                  ? "bg-slate-300 text-slate-500 cursor-wait"
+                  ? "bg-slate-300 text-slate-600 cursor-wait"
                   : "bg-amber-400 text-slate-950 hover:bg-amber-300 cursor-pointer"
                 }
               `}

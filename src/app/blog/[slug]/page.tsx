@@ -2,6 +2,7 @@ import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { MainHeader } from "@/components/layout/MainHeader";
 import { MainFooter } from "@/components/layout/MainFooter";
 import { BlogContent } from "@/components/BlogContent";
@@ -35,10 +36,9 @@ export default async function BlogPostPage({ params }: Props) {
   return (
     <>
       <MainHeader />
-      <main className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
-        <Link href="/blog" className="text-sm font-medium text-amber-700 hover:underline">← Toate articolele</Link>
-        <h1 className="mt-4 text-3xl font-bold text-slate-900">{post.title}</h1>
-        <div className="mt-2 text-sm text-slate-600">{new Date(post.published_at).toLocaleDateString("ro-RO")}</div>
+      <PageHeader title={post.title} subtitle={new Date(post.published_at).toLocaleDateString("ro-RO")} />
+      <main className="mx-auto w-full max-w-3xl px-4 py-8 lg:py-12">
+        <Link href="/blog" className="text-sm font-medium text-amber-800 hover:underline">← Toate articolele</Link>
         {post.cover_url && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={post.cover_url} alt="" className="mt-6 w-full rounded-2xl object-cover" />

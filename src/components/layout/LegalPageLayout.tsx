@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/PageHeader";
 import { MainHeader } from "@/components/layout/MainHeader";
 import { MainFooter } from "@/components/layout/MainFooter";
 import Link from "next/link";
@@ -21,11 +22,8 @@ export function LegalPageLayout({
   return (
     <>
       <MainHeader />
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
-        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-8">
-          {title}
-        </h1>
-
+      <PageHeader title={title} />
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           {/* Sidebar */}
           <nav className="lg:col-span-1 order-2 lg:order-1">

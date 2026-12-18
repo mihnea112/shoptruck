@@ -21,7 +21,7 @@ type EmailContact = {
 
 export async function GET(req: Request) {
   try {
-    await requireStaff(req, ["admin"]);
+    await requireStaff(req, ["admin", "marketing"]);
 
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get("q") || "").trim();
@@ -91,7 +91,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    await requireStaff(req, ["admin"]);
+    await requireStaff(req, ["admin", "marketing"]);
 
     const ct = req.headers.get("content-type") || "";
     if (!ct.includes("application/json")) {

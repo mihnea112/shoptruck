@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { MainHeader } from "@/components/layout/MainHeader";
 import { MainFooter } from "@/components/layout/MainFooter";
 import { headers } from "next/headers";
@@ -33,7 +34,7 @@ export default async function WishlistPage() {
       <main className="flex-1">
         {/* BREADCRUMBS */}
         <section className="border-b border-slate-200 bg-white/80">
-          <div className="w-full px-6 py-4 text-sm text-slate-500 lg:px-10 xl:px-16">
+          <div className="w-full px-4 sm:px-6 lg:px-8 py-4 text-sm text-slate-600">
             <nav className="flex flex-wrap items-center gap-1 text-xs">
               <Link href="/" className="hover:text-slate-800">
                 Acasă
@@ -44,16 +45,13 @@ export default async function WishlistPage() {
           </div>
         </section>
 
+        <PageHeader title="Dorințele mele" subtitle="Produsele pe care le-ai salvat pentru mai târziu" />
+
         {/* CONTENT */}
         <section className="border-b border-slate-200 bg-white">
-          <div className="w-full px-6 py-10 lg:px-10 xl:px-16">
+          <div className="w-full px-4 sm:px-6 lg:px-8 py-10">
             <div className="max-w-4xl">
-              <h1 className="mb-2 text-2xl font-semibold text-slate-900">
-                Dorințele mele
-              </h1>
-              <p className="mb-6 text-sm text-slate-600">
-                Produsele pe care le-ai salvat pentru mai târziu
-              </p>
+
 
               {/* Wishlist Client Component */}
               <WishlistClient />

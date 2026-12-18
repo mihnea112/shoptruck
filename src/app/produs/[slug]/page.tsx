@@ -145,7 +145,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
         <main className="flex-1">
           <section className="border-b border-slate-200 bg-white/80">
-            <div className="w-full px-6 py-4 text-sm text-slate-500 lg:px-10 xl:px-16">
+            <div className="w-full px-4 sm:px-6 lg:px-8 py-4 text-sm text-slate-600">
               <nav className="flex flex-wrap items-center gap-1 text-xs">
                 <Link href="/" className="hover:text-slate-800">
                   Acasă
@@ -157,7 +157,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
           </section>
 
           <section className="bg-white">
-            <div className="w-full px-6 py-10 lg:px-10 xl:px-16">
+            <div className="w-full px-4 sm:px-6 lg:px-8 py-10">
               <h1 className="mb-2 text-xl font-semibold text-slate-900">
                 Nu există produs cu acest slug.
               </h1>
@@ -167,7 +167,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   {slug}
                 </code>
               </p>
-              <p className="mt-4 text-sm text-slate-500">
+              <p className="mt-4 text-sm text-slate-600">
                 Verifică dacă produsul există în DB și dacă este activ.
               </p>
             </div>
@@ -215,7 +215,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
       <main className="flex-1">
         {/* BREADCRUMBS */}
         <section className="border-b border-slate-200 bg-white/80">
-          <div className="w-full px-6 py-4 text-sm text-slate-500 lg:px-10 xl:px-16">
+          <div className="w-full px-4 sm:px-6 lg:px-8 py-4 text-sm text-slate-600">
             <nav className="flex flex-wrap items-center gap-1 text-xs">
               <Link href="/" className="hover:text-slate-800">
                 Acasă
@@ -244,7 +244,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
                 <div className="grid gap-4 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4 text-xs text-slate-600 md:grid-cols-2">
                   <div className="space-y-1">
-                    <div className="text-[11px] uppercase tracking-[0.2em] text-slate-400">
+                    <div className="text-[11px] uppercase tracking-[0.2em] text-slate-600">
                       Brand
                     </div>
                     <div className="flex items-center gap-2 text-sm font-medium text-slate-900">
@@ -256,7 +256,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <div className="text-[11px] uppercase tracking-[0.2em] text-slate-400">
+                    <div className="text-[11px] uppercase tracking-[0.2em] text-slate-600">
                       Categorie
                     </div>
                     <div className="text-sm font-medium text-slate-900">
@@ -288,7 +288,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
                   <div className="flex flex-wrap items-end justify-between gap-3">
                     <div className="space-y-1">
-                      <div className="text-[11px] uppercase tracking-[0.22em] text-slate-400">
+                      <div className="text-[11px] uppercase tracking-[0.22em] text-slate-600">
                         Preț
                       </div>
                       {(() => {
@@ -301,7 +301,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                             <div className="flex items-baseline gap-2 flex-wrap">
                               {hasAnyDiscount ? (
                                 <>
-                                  <span className="text-sm font-medium text-slate-500 line-through">
+                                  <span className="text-sm font-medium text-slate-600 line-through">
                                     {formatRON(price!)}
                                   </span>
                                   <span className="text-2xl font-semibold text-green-600">
@@ -324,7 +324,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-slate-600">
                               Preț final cu TVA
                               {hasAnyDiscount && savings > 0 && (
                                 <div className="text-green-600 font-medium mt-1">
@@ -381,7 +381,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 {/* Warehouse stock */}
                 {warehouseStock.length > 0 && (
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
-                    <div className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                    <div className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">
                       Disponibilitate depozite
                     </div>
                     <div className="space-y-2">
@@ -426,7 +426,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
                 {/* Livrare */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-700">
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                  <div className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">
                     Livrare & suport
                   </div>
                   <ul className="space-y-1 text-sm">
@@ -475,7 +475,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         {/* Related Products Section */}
         {relatedProducts.length > 0 && (
           <section className="border-t border-slate-200 bg-white">
-            <div className="w-full px-6 py-10 lg:px-10 xl:px-16">
+            <div className="w-full px-4 sm:px-6 lg:px-8 py-10">
               <h2 className="mb-8 text-2xl font-semibold text-slate-900">
                 Produse cu coduri echivalente
               </h2>
@@ -496,7 +496,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                           loading="lazy"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-slate-400">
+                        <div className="w-full h-full flex items-center justify-center text-slate-600">
                           Fără imagine
                         </div>
                       )}
@@ -506,7 +506,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                         {relProd.name}
                       </h3>
                       {relProd.brand_name && (
-                        <p className="text-xs text-slate-500 mb-2">
+                        <p className="text-xs text-slate-600 mb-2">
                           {relProd.brand_name}
                         </p>
                       )}

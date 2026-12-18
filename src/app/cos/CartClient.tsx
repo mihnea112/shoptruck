@@ -26,7 +26,7 @@ export default function CartClient() {
   if (!mounted) {
     return (
       <div className="py-12 text-center">
-        <div className="text-sm text-slate-500">Se încarcă...</div>
+        <div className="text-sm text-slate-600">Se încarcă...</div>
       </div>
     );
   }
@@ -34,7 +34,7 @@ export default function CartClient() {
   if (isLoading) {
     return (
       <div className="py-12 text-center">
-        <div className="text-sm text-slate-500">Se încarcă coșul...</div>
+        <div className="text-sm text-slate-600">Se încarcă coșul...</div>
       </div>
     );
   }
@@ -140,18 +140,18 @@ export default function CartClient() {
                   >
                     {item.name}
                   </Link>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-slate-600 mt-1">
                     {item.brand_name || "—"}
                   </p>
                   {item.primary_code && (
-                    <p className="text-xs font-mono text-slate-500 mt-1">
+                    <p className="text-xs font-mono text-slate-600 mt-1">
                       {item.primary_code}
                     </p>
                   )}
                   <div className="mt-2">
                     {item.final_price && item.final_price < item.price_gross ? (
                       <div className="flex items-baseline gap-2">
-                        <span className="text-sm text-slate-500 line-through">{formatRON(item.price_gross)}</span>
+                        <span className="text-sm text-slate-600 line-through">{formatRON(item.price_gross)}</span>
                         <span className="font-semibold text-green-600">{formatRON(item.final_price)}</span>
                         {(item.class_discount_pct ?? 0) > 0 && (
                           <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">
