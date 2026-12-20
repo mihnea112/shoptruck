@@ -9,6 +9,8 @@ export const GET = crmRoute(async (req, user) => {
   const params = new URL(req.url).searchParams;
   const q = (params.get("q") || "").trim();
   const status = params.get("status") || "";
+  const county = params.get("county") || "";
+  const unassigned = params.get("assigned") === "none";
   const term = `%${q}%`;
   const rows = await sql`
     SELECT id, cui, name, registered_on::text, county, locality, address, caen, status, agent_id, phone, notes,
@@ -17,11 +19,15 @@ export const GET = crmRoute(async (req, user) => {
     WHERE true
       ${user.isAdmin ? sql`` : sql`AND agent_id = ${user.userId}::uuid`}
       ${status ? sql`AND status = ${status}` : sql``}
+      ${county ? sql`AND county = ${county}` : sql``}
+      ${unassigned && user.isAdmin ? sql`AND agent_id IS NULL` : sql``}
       ${q ? sql`AND (name ILIKE ${term} OR cui ILIKE ${term} OR locality ILIKE ${term})` : sql``}
     ORDER BY registered_on DESC NULLS LAST, name
     LIMIT 200
   `;
+  const counties = await sql`SELECT DISTINCT county FROM crm_lead WHERE county IS NOT NULL ORDER BY 1`;
   return {
+    counties: counties.map((c) => c.county),
     items: rows,
     total: rows[0]?.total ?? 0,
     agents: user.isAdmin ? await listAgents() : [],
@@ -29,16 +35,23 @@ export const GET = crmRoute(async (req, user) => {
   };
 });
 
-// alocare (doar admin) sau actualizare status / telefon / notițe
+// alocare (doar admin, una sau mai multe firme) sau actualizare status / telefon / notițe
 export const PATCH = crmRoute(async (req, user) => {
   const body = await req.json();
-  const id = uuid(body.id);
 
   if ("agentId" in body) {
     requireAdminUser(user);
-    await sql`UPDATE crm_lead SET agent_id = ${body.agentId ? uuid(body.agentId) : null} WHERE id = ${id}::uuid`;
-    return {};
+    const ids: unknown[] = Array.isArray(body.ids) ? body.ids : [body.id];
+    if (ids.length > 500) throw new ApiError(400, "Cel mult 500 de firme odată.");
+    const agentId = body.agentId ? uuid(body.agentId) : null;
+    const rows = await sql`
+      UPDATE crm_lead SET agent_id = ${agentId}
+      WHERE id = ANY(${ids.map(uuid)}::uuid[]) AND status <> 'CLIENT' RETURNING id
+    `;
+    return { updated: rows.length };
   }
+
+  const id = uuid(body.id);
 
   if (!STATUSES.includes(body.status)) throw new ApiError(400, "Status invalid.");
   const rows = await sql`
