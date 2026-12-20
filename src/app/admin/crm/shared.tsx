@@ -16,6 +16,7 @@ export const dateTime = (v: string) => new Date(v).toLocaleString("ro-RO", { dat
 
 const TABS = [
   ["/admin/crm", "Ziua mea"],
+  ["/admin/crm/firme", "Firme noi"],
   ["/admin/crm/clienti", "Clienți"],
   ["/admin/crm/pipeline", "Pipeline"],
   ["/admin/crm/aprobari", "Aprobări"],

@@ -67,3 +67,24 @@ ALTER TABLE crm_task ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crm_opportunity ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crm_target ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crm_offer_approval ENABLE ROW LEVEL SECURITY;
+
+-- Firme noi (lead-uri) din datele deschise ONRC, importate cu scripts/import-onrc.mjs
+CREATE TABLE IF NOT EXISTS crm_lead (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reg_code text NOT NULL UNIQUE,
+  cui text,
+  name text NOT NULL,
+  registered_on date,
+  county text,
+  locality text,
+  address text,
+  caen text[] NOT NULL DEFAULT '{}',
+  status text NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW','CONTACTED','INTERESTED','REJECTED','CLIENT')),
+  agent_id uuid,
+  phone text,
+  notes text,
+  partner_id uuid REFERENCES partner(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS crm_lead_list_idx ON crm_lead (agent_id, status, registered_on DESC);
+ALTER TABLE crm_lead ENABLE ROW LEVEL SECURITY;
