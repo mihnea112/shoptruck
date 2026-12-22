@@ -1,26 +1,18 @@
 import "server-only";
 import { getSeller } from "./config";
+import type { UblAddress } from "./address";
 
 /**
- * Builds a RO_CIUS-flavoured UBL 2.1 Invoice XML from an invoice + its lines.
- *
- * This is a best-effort mapping covering the common case (standard invoice, RON, single VAT
- * rate). CIUS-RO has more field-level rules than are encoded here (e.g. exemption reasons,
- * reverse charge, partial payments). Before relying on this in production, submit generated
- * XML to ANAF's `/validare` test endpoint and adjust based on the Schematron errors it returns.
+ * Builds a CIUS-RO UBL 2.1 Invoice XML: standard invoice, RON, one VAT rate per invoice
+ * (the shop has a single rate). Credit notes, exemptions and reverse charge are not covered.
  */
 
 export type UblCustomer = {
   isCompany: boolean;
-  displayName: string;
-  legalName?: string | null;
-  cif?: string | null; // decrypted, digits only (no "RO" prefix)
+  name: string;
+  cif?: string | null; // decrypted, without the country prefix
   isVatPayer?: boolean;
-  regCom?: string | null;
-  address?: string | null;
-  city?: string | null;
-  county?: string | null;
-  country?: string | null; // ISO 3166-1 alpha-2, default RO
+  address: UblAddress;
 };
 
 export type UblInvoiceLine = {
@@ -30,7 +22,6 @@ export type UblInvoiceLine = {
   quantity: number;
   unitPriceNet: number;
   lineNet: number;
-  taxRatePct: number;
 };
 
 export type UblInvoice = {
@@ -38,13 +29,14 @@ export type UblInvoice = {
   issueDate: string; // YYYY-MM-DD
   dueDate?: string | null; // YYYY-MM-DD
   taxRatePct: number;
-  totalNet: number;
   totalTax: number;
-  totalGross: number;
-  notes?: string | null;
+  paymentMethod?: string | null;
   customer: UblCustomer;
   lines: UblInvoiceLine[];
 };
+
+/** ANAF asks for 13 zeros when the buyer is a private individual whose CNP is not on the invoice. */
+const NO_CNP = "0000000000000";
 
 const UOM_CODES: Record<string, string> = {
   buc: "H87",
@@ -60,12 +52,14 @@ const UOM_CODES: Record<string, string> = {
 };
 
 function unitCode(uom?: string | null) {
-  const key = (uom || "").trim().toLowerCase();
-  return UOM_CODES[key] || "H87";
+  return UOM_CODES[(uom || "").trim().toLowerCase()] || "H87";
 }
 
-function esc(v: unknown): string {
-  return String(v ?? "")
+/** Escapes for XML, drops characters XML 1.0 forbids, and applies the CIUS-RO maximum length. */
+function esc(v: unknown, max = 200): string {
+  return Array.from(String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim())
+    .slice(0, max)
+    .join("")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -73,109 +67,108 @@ function esc(v: unknown): string {
     .replace(/'/g, "&apos;");
 }
 
-function money(v: number): string {
-  return (Math.round(v * 100) / 100).toFixed(2);
+const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+const money = (v: number) => round2(v).toFixed(2);
+
+/** Unit price that multiplies back to the line total; checkout rounds the two separately. */
+function unitPrice(line: UblInvoiceLine): string {
+  if (round2(line.unitPriceNet * line.quantity) === round2(line.lineNet)) return money(line.unitPriceNet);
+  return (line.lineNet / line.quantity).toFixed(4);
 }
 
-function taxCategoryId(ratePct: number): "S" | "Z" {
-  return ratePct > 0 ? "S" : "Z";
-}
-
-function partyBlock(opts: {
+function party(p: {
   name: string;
-  legalName?: string | null;
-  cif?: string | null;
-  vatId?: string | null; // with country prefix, only when VAT payer
-  regCom?: string | null;
-  address?: string | null;
-  city?: string | null;
-  county?: string | null;
-  country?: string | null;
+  companyId: string;
+  vatId?: string | null;
+  legalInfo?: string | null;
+  address: UblAddress;
 }) {
-  const country = (opts.country || "RO").toUpperCase();
-  const addressBlock = `
-      <cac:PostalAddress>
-        <cbc:StreetName>${esc(opts.address || "-")}</cbc:StreetName>
-        <cbc:CityName>${esc(opts.city || "-")}</cbc:CityName>
-        ${opts.county ? `<cbc:CountrySubentity>${esc(opts.county)}</cbc:CountrySubentity>` : ""}
-        <cac:Country><cbc:IdentificationCode>${esc(country)}</cbc:IdentificationCode></cac:Country>
-      </cac:PostalAddress>`;
-
-  const taxScheme = opts.vatId
-    ? `
-      <cac:PartyTaxScheme>
-        <cbc:CompanyID>${esc(opts.vatId)}</cbc:CompanyID>
-        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
-      </cac:PartyTaxScheme>`
-    : "";
-
-  const legalEntity = opts.cif
-    ? `
-      <cac:PartyLegalEntity>
-        <cbc:RegistrationName>${esc(opts.legalName || opts.name)}</cbc:RegistrationName>
-        <cbc:CompanyID>${esc(opts.cif)}</cbc:CompanyID>
-        ${opts.regCom ? `<cbc:CompanyLegalForm>${esc(opts.regCom)}</cbc:CompanyLegalForm>` : ""}
-      </cac:PartyLegalEntity>`
-    : "";
-
+  const a = p.address;
   return `
     <cac:Party>
-      <cac:PartyName><cbc:Name>${esc(opts.name)}</cbc:Name></cac:PartyName>${addressBlock}${taxScheme}${legalEntity}
+      <cac:PostalAddress>
+        <cbc:StreetName>${esc(a.street, 150)}</cbc:StreetName>
+        <cbc:CityName>${esc(a.city, 50)}</cbc:CityName>${a.postalCode ? `
+        <cbc:PostalZone>${esc(a.postalCode, 20)}</cbc:PostalZone>` : ""}${a.county ? `
+        <cbc:CountrySubentity>${esc(a.county)}</cbc:CountrySubentity>` : ""}
+        <cac:Country><cbc:IdentificationCode>${esc(a.country)}</cbc:IdentificationCode></cac:Country>
+      </cac:PostalAddress>${p.vatId ? `
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>${esc(p.vatId)}</cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>` : ""}
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>${esc(p.name)}</cbc:RegistrationName>
+        <cbc:CompanyID>${esc(p.companyId)}</cbc:CompanyID>${p.legalInfo ? `
+        <cbc:CompanyLegalForm>${esc(p.legalInfo)}</cbc:CompanyLegalForm>` : ""}
+      </cac:PartyLegalEntity>
     </cac:Party>`;
+}
+
+function paymentMeans(method: string | null | undefined, iban: string) {
+  // UNCL4461: 48 card, 10 cash, 42 bank transfer
+  const code = /card/i.test(method || "") ? "48" : /numerar|cash|ramburs/i.test(method || "") ? "10" : "42";
+  const account = code === "42" && iban
+    ? `
+    <cac:PayeeFinancialAccount><cbc:ID>${esc(iban)}</cbc:ID></cac:PayeeFinancialAccount>`
+    : "";
+  return `
+  <cac:PaymentMeans>
+    <cbc:PaymentMeansCode>${code}</cbc:PaymentMeansCode>${account}
+  </cac:PaymentMeans>`;
 }
 
 export function buildInvoiceXml(inv: UblInvoice): string {
   const seller = getSeller();
-
-  const supplier = partyBlock({
-    name: seller.legalName,
-    legalName: seller.legalName,
-    cif: seller.cif,
-    vatId: seller.isVatPayer ? seller.vatNumber || `RO${seller.cif}` : null,
-    regCom: seller.regCom,
-    address: seller.address,
-    city: seller.city,
-    county: seller.county,
-    country: seller.country,
-  });
-
   const c = inv.customer;
-  const customer = partyBlock({
-    name: c.displayName,
-    legalName: c.legalName,
-    cif: c.isCompany ? c.cif || null : null,
-    vatId: c.isCompany && c.isVatPayer && c.cif ? `RO${c.cif}` : null,
-    regCom: c.regCom,
-    address: c.address,
-    city: c.city,
-    county: c.county,
-    country: c.country,
+
+  const supplier = party({
+    name: seller.legalName,
+    companyId: seller.cif,
+    vatId: seller.isVatPayer ? seller.vatNumber : null,
+    legalInfo: seller.regCom,
+    address: {
+      street: seller.address,
+      city: seller.city,
+      postalCode: seller.postalCode,
+      county: seller.county,
+      country: seller.country,
+    },
   });
 
-  const taxCat = taxCategoryId(inv.taxRatePct);
+  const customer = party({
+    name: c.name,
+    companyId: c.isCompany && c.cif ? c.cif : NO_CNP,
+    vatId: c.isCompany && c.isVatPayer && c.cif ? `${c.address.country}${c.cif}` : null,
+    address: c.address,
+  });
+
+  // Totals are derived from the lines: ANAF rejects the invoice if they disagree by a cent
+  const net = round2(inv.lines.reduce((s, l) => s + round2(l.lineNet), 0));
+  const tax = round2(inv.totalTax);
+  const gross = round2(net + tax);
+
+  const taxCategory = (tag: string) => `
+      <cac:${tag}>
+        <cbc:ID>${inv.taxRatePct > 0 ? "S" : "Z"}</cbc:ID>
+        <cbc:Percent>${inv.taxRatePct}</cbc:Percent>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:${tag}>`;
 
   const lines = inv.lines
-    .map((line, i) => {
-      const lineTaxCat = taxCategoryId(line.taxRatePct);
-      return `
-    <cac:InvoiceLine>
-      <cbc:ID>${i + 1}</cbc:ID>
-      <cbc:InvoicedQuantity unitCode="${unitCode(line.uom)}">${line.quantity}</cbc:InvoicedQuantity>
-      <cbc:LineExtensionAmount currencyID="RON">${money(line.lineNet)}</cbc:LineExtensionAmount>
-      <cac:Item>
-        <cbc:Name>${esc(line.name)}</cbc:Name>
-        ${line.code ? `<cac:SellersItemIdentification><cbc:ID>${esc(line.code)}</cbc:ID></cac:SellersItemIdentification>` : ""}
-        <cac:ClassifiedTaxCategory>
-          <cbc:ID>${lineTaxCat}</cbc:ID>
-          <cbc:Percent>${line.taxRatePct}</cbc:Percent>
-          <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
-        </cac:ClassifiedTaxCategory>
-      </cac:Item>
-      <cac:Price>
-        <cbc:PriceAmount currencyID="RON">${money(line.unitPriceNet)}</cbc:PriceAmount>
-      </cac:Price>
-    </cac:InvoiceLine>`;
-    })
+    .map((line, i) => `
+  <cac:InvoiceLine>
+    <cbc:ID>${i + 1}</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="${unitCode(line.uom)}">${line.quantity}</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="RON">${money(line.lineNet)}</cbc:LineExtensionAmount>
+    <cac:Item>
+      <cbc:Name>${esc(line.name || line.code || "Produs", 100)}</cbc:Name>${line.code ? `
+      <cac:SellersItemIdentification><cbc:ID>${esc(line.code, 100)}</cbc:ID></cac:SellersItemIdentification>` : ""}${taxCategory("ClassifiedTaxCategory")}
+    </cac:Item>
+    <cac:Price>
+      <cbc:PriceAmount currencyID="RON">${unitPrice(line)}</cbc:PriceAmount>
+    </cac:Price>
+  </cac:InvoiceLine>`)
     .join("");
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -185,37 +178,25 @@ export function buildInvoiceXml(inv: UblInvoice): string {
   <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:efactura.mfinante.ro:CIUS-RO:1.0.1</cbc:CustomizationID>
   <cbc:ID>${esc(inv.id)}</cbc:ID>
   <cbc:IssueDate>${esc(inv.issueDate)}</cbc:IssueDate>
-  ${inv.dueDate ? `<cbc:DueDate>${esc(inv.dueDate)}</cbc:DueDate>` : ""}
+  <cbc:DueDate>${esc(inv.dueDate || inv.issueDate)}</cbc:DueDate>
   <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
-  ${inv.notes ? `<cbc:Note>${esc(inv.notes)}</cbc:Note>` : ""}
   <cbc:DocumentCurrencyCode>RON</cbc:DocumentCurrencyCode>
   <cac:AccountingSupplierParty>${supplier}
   </cac:AccountingSupplierParty>
   <cac:AccountingCustomerParty>${customer}
-  </cac:AccountingCustomerParty>
-  ${seller.iban
-    ? `<cac:PaymentMeans>
-    <cbc:PaymentMeansCode>42</cbc:PaymentMeansCode>
-    <cac:PayeeFinancialAccount><cbc:ID>${esc(seller.iban)}</cbc:ID></cac:PayeeFinancialAccount>
-  </cac:PaymentMeans>`
-    : ""}
+  </cac:AccountingCustomerParty>${paymentMeans(inv.paymentMethod, seller.iban)}
   <cac:TaxTotal>
-    <cbc:TaxAmount currencyID="RON">${money(inv.totalTax)}</cbc:TaxAmount>
+    <cbc:TaxAmount currencyID="RON">${money(tax)}</cbc:TaxAmount>
     <cac:TaxSubtotal>
-      <cbc:TaxableAmount currencyID="RON">${money(inv.totalNet)}</cbc:TaxableAmount>
-      <cbc:TaxAmount currencyID="RON">${money(inv.totalTax)}</cbc:TaxAmount>
-      <cac:TaxCategory>
-        <cbc:ID>${taxCat}</cbc:ID>
-        <cbc:Percent>${inv.taxRatePct}</cbc:Percent>
-        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
-      </cac:TaxCategory>
+      <cbc:TaxableAmount currencyID="RON">${money(net)}</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="RON">${money(tax)}</cbc:TaxAmount>${taxCategory("TaxCategory")}
     </cac:TaxSubtotal>
   </cac:TaxTotal>
   <cac:LegalMonetaryTotal>
-    <cbc:LineExtensionAmount currencyID="RON">${money(inv.totalNet)}</cbc:LineExtensionAmount>
-    <cbc:TaxExclusiveAmount currencyID="RON">${money(inv.totalNet)}</cbc:TaxExclusiveAmount>
-    <cbc:TaxInclusiveAmount currencyID="RON">${money(inv.totalGross)}</cbc:TaxInclusiveAmount>
-    <cbc:PayableAmount currencyID="RON">${money(inv.totalGross)}</cbc:PayableAmount>
+    <cbc:LineExtensionAmount currencyID="RON">${money(net)}</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="RON">${money(net)}</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="RON">${money(gross)}</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="RON">${money(gross)}</cbc:PayableAmount>
   </cac:LegalMonetaryTotal>${lines}
 </Invoice>`;
 }

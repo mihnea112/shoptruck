@@ -92,6 +92,35 @@ export function ReceptieMarfaClient() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Opened from "e-Facturi primite": start directly in review, with the lines from the XML
+  const [efacturaId, setEfacturaId] = useState<string | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("efactura");
+    if (!id) return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/admin/efactura/received/${encodeURIComponent(id)}?match=1`);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error);
+        const { invoice } = data;
+        if (data.goodsReceiptId) throw new Error(`Recepția pentru factura ${invoice.number} a fost deja făcută.`);
+        if (invoice.isCreditNote) throw new Error("O factură storno nu se poate recepționa.");
+        if (invoice.currency !== "RON") {
+          throw new Error(`Factura ${invoice.number} este în ${invoice.currency}. Introdu recepția manual, cu prețurile în lei.`);
+        }
+        if (!data.items?.length) throw new Error("Factura nu are produse de recepționat.");
+        setEfacturaId(id);
+        setDocumentNumber(invoice.number);
+        setSupplierName(invoice.supplier.name);
+        setItems(data.items);
+        setMode("manual");
+        setStep("review");
+      } catch (e: any) {
+        setError(e?.message || "Eroare la încărcarea e-Facturii.");
+      }
+    })();
+  }, []);
+
   // History
   type HistoryReceipt = {
     id: string;
@@ -239,6 +268,11 @@ export function ReceptieMarfaClient() {
 
   // ── Submit all items ──
   const handleSubmit = useCallback(async () => {
+    if (!warehouseId) {
+      setError("Selectează depozitul.");
+      return;
+    }
+
     // Validate document fields
     if (!documentNumber.trim()) {
       setError("Nr. document / factură este obligatoriu.");
@@ -292,6 +326,7 @@ export function ReceptieMarfaClient() {
           supplierName,
           note,
           source: mode === "pdf" ? "pdf" : "manual",
+          efacturaId,
           items: toProcess.map((i) => ({
             productId: i.productId,
             code: i.code,
@@ -314,7 +349,7 @@ export function ReceptieMarfaClient() {
     } finally {
       setSubmitting(false);
     }
-  }, [items, warehouseId, documentNumber, supplierName, note, mode]);
+  }, [items, warehouseId, documentNumber, supplierName, note, mode, efacturaId]);
 
   // ── Item helpers ──
   const updateItem = (idx: number, field: keyof ParsedItem, value: any) => {
@@ -360,6 +395,10 @@ export function ReceptieMarfaClient() {
     setDocumentNumber("");
     setSupplierName("");
     setNote("");
+    if (efacturaId) {
+      setEfacturaId(null);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   };
 
   /* ═══════════════════════════════════════════ */
@@ -381,7 +420,7 @@ export function ReceptieMarfaClient() {
       )}
 
       {/* ═══════ WAREHOUSE SELECTOR ═══════ */}
-      {mode === "choose" && step === "input" && (
+      {((mode === "choose" && step === "input") || (efacturaId && step === "review")) && (
         <div className="rounded-xl border border-slate-200 bg-white p-5">
           <label className="block text-sm font-semibold text-slate-900 mb-2">
             Depozit
@@ -841,7 +880,7 @@ export function ReceptieMarfaClient() {
                         <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                           r.source === "pdf" ? "bg-red-50 text-red-600" : "bg-blue-50 text-blue-600"
                         }`}>
-                          {r.source === "pdf" ? "PDF" : "Manual"}
+                          {r.source === "pdf" ? "PDF" : r.source === "efactura" ? "e-Factura" : "Manual"}
                         </span>
                         <span className="font-semibold text-slate-900 truncate text-sm">
                           {r.document_number || "Fără nr."}

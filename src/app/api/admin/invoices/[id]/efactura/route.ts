@@ -23,7 +23,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   await requireStaff(req, ["admin", "sales", "sales_rep"]);
   const { id } = await params;
 
-  const result = await refreshAnafStatus(id);
-  if (!result.ok) return json({ error: result.error }, 404);
-  return json(result);
+  try {
+    const result = await refreshAnafStatus(id);
+    if (!result.ok) return json({ error: result.error }, 400);
+    return json(result);
+  } catch (e: any) {
+    return json({ error: e?.message || "Eroare la verificarea statusului." }, 502);
+  }
 }

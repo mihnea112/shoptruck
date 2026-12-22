@@ -25,9 +25,11 @@ type Invoice = {
   anaf_status: string | null;
   anaf_status_detail: string | null;
   anaf_upload_id: string | null;
+  anaf_env: string | null;
 };
 
 const ANAF_STATUS_LABEL: Record<string, { label: string; className: string }> = {
+  se_trimite: { label: "Se trimite", className: "bg-amber-50 text-amber-800" },
   trimisa: { label: "Trimisa la ANAF", className: "bg-amber-50 text-amber-700" },
   ok: { label: "Acceptata ANAF", className: "bg-green-50 text-green-700" },
   nok: { label: "Respinsa ANAF", className: "bg-red-50 text-red-700" },
@@ -52,6 +54,8 @@ export default function FacturiPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [sendingAnaf, setSendingAnaf] = useState<string | null>(null);
   const [anafConnected, setAnafConnected] = useState<boolean | null>(null);
+  const [anafEnv, setAnafEnv] = useState<string | null>(null);
+  const [connectResult, setConnectResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const load = useCallback(async (search = "") => {
     setLoading(true);
@@ -68,8 +72,22 @@ export default function FacturiPage() {
   useEffect(() => {
     fetch("/api/admin/efactura/status")
       .then((r) => r.json())
-      .then((d) => setAnafConnected(Boolean(d?.connected)))
+      .then((d) => {
+        setAnafConnected(Boolean(d?.connected));
+        setAnafEnv(d?.env ?? null);
+      })
       .catch(() => setAnafConnected(null));
+
+    // Set by the ANAF login redirect
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("efactura");
+    if (result) {
+      setConnectResult({
+        ok: result === "connected",
+        msg: result === "connected" ? "ANAF a fost conectat." : `Conectarea la ANAF nu a reușit: ${params.get("msg") || "eroare necunoscută"}`,
+      });
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   }, []);
 
   function handleSearch(val: string) {
@@ -98,9 +116,13 @@ export default function FacturiPage() {
     try {
       const res = await fetch(`/api/admin/invoices/${inv.id}/efactura`, { method: "POST" });
       const data = await res.json();
-      if (!data.ok) { alert(data.error || "Eroare la trimiterea catre ANAF."); return; }
+      if (!data.ok) {
+        await load(q);
+        alert(data.error || "Eroare la trimiterea catre ANAF.");
+        return;
+      }
       setInvoices((prev) =>
-        prev.map((i) => (i.id === inv.id ? { ...i, anaf_status: "trimisa", anaf_upload_id: data.uploadId } : i))
+        prev.map((i) => (i.id === inv.id ? { ...i, anaf_status: "trimisa", anaf_status_detail: null, anaf_env: anafEnv, anaf_upload_id: data.uploadId } : i))
       );
     } catch (e: any) {
       alert(e.message || "Eroare la trimiterea catre ANAF.");
@@ -116,7 +138,7 @@ export default function FacturiPage() {
       const data = await res.json();
       if (!data.ok) { alert(data.error || "Eroare la verificarea statusului."); return; }
       setInvoices((prev) =>
-        prev.map((i) => (i.id === inv.id ? { ...i, anaf_status: data.status ?? i.anaf_status } : i))
+        prev.map((i) => (i.id === inv.id ? { ...i, anaf_status: data.status ?? i.anaf_status, anaf_status_detail: data.detail ?? null } : i))
       );
     } catch (e: any) {
       alert(e.message || "Eroare la verificarea statusului.");
@@ -148,6 +170,21 @@ export default function FacturiPage() {
           Toate facturile generate. Pentru a crea o factura noua, deschide o oferta.
         </p>
       </div>
+
+      {connectResult && (
+        <div
+          role="status"
+          className={`rounded-xl px-4 py-3 text-sm ${connectResult.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-700"}`}
+        >
+          {connectResult.msg}
+        </div>
+      )}
+
+      {anafConnected && anafEnv === "test" && (
+        <div className="rounded-xl border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          Mediul de test ANAF este activ. Facturile trimise acum nu au valoare fiscală.
+        </div>
+      )}
 
       {anafConnected === false && (
         <div className="flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm">
@@ -237,26 +274,27 @@ export default function FacturiPage() {
                           }`}
                         >
                           {ANAF_STATUS_LABEL[inv.anaf_status]?.label || inv.anaf_status}
+                          {inv.anaf_env === "test" && " (test)"}
                         </span>
                         {inv.anaf_status === "trimisa" && (
                           <button
                             onClick={() => checkAnafStatus(inv)}
                             disabled={sendingAnaf === inv.id}
-                            className="w-fit text-xs font-semibold text-[#feab1f] hover:underline disabled:opacity-50"
+                            className="w-fit text-xs font-semibold text-slate-900 underline underline-offset-2 disabled:opacity-50"
                           >
                             {sendingAnaf === inv.id ? "..." : "Verifica status"}
                           </button>
                         )}
-                        {inv.anaf_status === "nok" && inv.anaf_status_detail && (
-                          <span className="text-xs text-red-700">{inv.anaf_status_detail}</span>
+                        {(inv.anaf_status === "nok" || inv.anaf_status === "eroare") && inv.anaf_status_detail && (
+                          <span className="max-w-xs text-xs text-red-700">{inv.anaf_status_detail}</span>
                         )}
-                        {inv.anaf_status === "eroare" && (
+                        {(inv.anaf_status === "eroare" || inv.anaf_status === "nok" || (inv.anaf_env === "test" && anafEnv === "prod")) && (
                           <button
                             onClick={() => sendToAnaf(inv)}
                             disabled={sendingAnaf === inv.id}
-                            className="w-fit text-xs font-semibold text-[#feab1f] hover:underline disabled:opacity-50"
+                            className="w-fit text-xs font-semibold text-slate-900 underline underline-offset-2 disabled:opacity-50"
                           >
-                            {sendingAnaf === inv.id ? "..." : "Retrimite"}
+                            {sendingAnaf === inv.id ? "..." : inv.anaf_env === "test" && anafEnv === "prod" ? "Trimite la ANAF" : "Retrimite"}
                           </button>
                         )}
                       </div>

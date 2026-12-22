@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireWarehouse } from "@/lib/auth/api";
-import { sql } from "@/lib/db";
+import { matchProducts, type ParsedItem } from "@/lib/goods-receipt";
 // @ts-ignore — use /lib path to skip pdf-parse's test file auto-load
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
 
@@ -22,16 +22,10 @@ function parseRoNumber(s: string): number {
   return parseFloat(cleaned);
 }
 
-function normalizeCode(s: string): string {
-  return s.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
 /** Strip whitespace from product codes for display */
 function stripCodeSpaces(s: string): string {
   return s.replace(/\s+/g, "");
 }
-
-type ParsedItem = { code: string; name: string; quantity: number; buyPrice: number };
 
 /* ════════════════════════════════════════════════════════════════
    CSV PARSERS — most reliable, no AI needed
@@ -502,86 +496,6 @@ async function readPdfHeader(text: string, pdfBase64: string): Promise<DocHeader
 }
 
 /* ════════════════════════════════════════════════════════════════
-   PRODUCT MATCHING — find existing products by code/SKU/name
-   ════════════════════════════════════════════════════════════════ */
-
-async function matchProducts(parsedItems: ParsedItem[], supplier: string) {
-  return Promise.all(
-    parsedItems.map(async (item) => {
-      const norm = normalizeCode(item.code);
-
-      const found = (row: any) => ({
-        ...item,
-        matched: true,
-        productId: row.id,
-        marginPct: Number(row.profit_margin_pct ?? 74),
-        existingName: row.name,
-        existingSku: row.sku,
-        existingBuyPrice: Number(row.buy_price_net),
-        existingMarginPct: Number(row.profit_margin_pct ?? 74),
-        existingStock: Number(row.stock_on_hand),
-      });
-
-      // 1) exact code_norm match (primary + equivalents)
-      const exact = (await sql`
-        SELECT p.id, p.sku, p.name, p.buy_price_net, p.profit_margin_pct, p.stock_on_hand
-        FROM part_code pc2
-        JOIN product_code j ON j.code_id::text = pc2.id::text
-        JOIN product p ON p.id::text = j.product_id::text
-        WHERE pc2.code_norm = ${norm}
-        LIMIT 1
-      `) as any[];
-      if (exact.length) return found(exact[0]);
-
-      // 2) elastic code_norm — LIKE match
-      if (norm.length >= 4) {
-        const elastic = (await sql`
-          SELECT p.id, p.sku, p.name, p.buy_price_net, p.profit_margin_pct, p.stock_on_hand
-          FROM part_code pc2
-          JOIN product_code j ON j.code_id::text = pc2.id::text
-          JOIN product p ON p.id::text = j.product_id::text
-          WHERE pc2.code_norm LIKE ${`%${norm}%`}
-             OR ${norm} LIKE '%' || pc2.code_norm || '%'
-          LIMIT 1
-        `) as any[];
-        if (elastic.length) return found(elastic[0]);
-      }
-
-      // 3) SKU match
-      const bySku = (await sql`
-        SELECT id, sku, name, buy_price_net, profit_margin_pct, stock_on_hand
-        FROM product
-        WHERE LOWER(REPLACE(REPLACE(REPLACE(sku, '.', ''), '-', ''), ' ', ''))
-            = ${norm}
-        LIMIT 1
-      `) as any[];
-      if (bySku.length) return found(bySku[0]);
-
-      // 4) name match (fuzzy)
-      if (item.name.length >= 5) {
-        const byName = (await sql`
-          SELECT id, sku, name, buy_price_net, profit_margin_pct, stock_on_hand
-          FROM product WHERE name ILIKE ${`%${item.name}%`} LIMIT 1
-        `) as any[];
-        if (byName.length) return found(byName[0]);
-      }
-
-      return {
-        ...item,
-        matched: false,
-        marginPct: 74,
-        productId: null,
-        existingName: null,
-        existingSku: null,
-        existingBuyPrice: null,
-        existingMarginPct: null,
-        existingStock: null,
-      };
-    })
-  );
-}
-
-/* ════════════════════════════════════════════════════════════════
    ROUTE HANDLER
    ════════════════════════════════════════════════════════════════ */
 
@@ -639,7 +553,7 @@ export async function POST(req: Request) {
         });
       }
 
-      const enriched = await matchProducts(result.items, result.supplier);
+      const enriched = await matchProducts(result.items);
       return json({ ok: true, ...header, items: enriched, supplier: result.supplier, rawText: text.slice(0, 5000) });
     }
 
@@ -662,7 +576,7 @@ export async function POST(req: Request) {
       const parsedItems = parseProductLines(pdfText);
 
       if (parsedItems.length) {
-        const enriched = await matchProducts(parsedItems, supplier);
+        const enriched = await matchProducts(parsedItems);
         return json({ ok: true, ...header, items: enriched, supplier, rawText: pdfText.slice(0, 5000) });
       }
     }
@@ -671,7 +585,7 @@ export async function POST(req: Request) {
     const geminiResult = await extractWithGemini(pdfBase64);
     if (geminiResult && geminiResult.items.length) {
       const supplier = detectSupplier(geminiResult.rawText) || "unknown";
-      const enriched = await matchProducts(geminiResult.items, supplier);
+      const enriched = await matchProducts(geminiResult.items);
       return json({ ok: true, ...header, items: enriched, supplier, rawText: geminiResult.rawText.slice(0, 5000) });
     }
 

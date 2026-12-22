@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { requireStaff } from "@/lib/auth/api";
 import { exchangeCodeForToken } from "@/lib/efactura/oauth";
 
@@ -19,6 +20,11 @@ export async function GET(req: Request) {
 
   if (error) return redirectTo(false, error);
   if (!code) return redirectTo(false, "cod lipsa");
+
+  const expected = (await cookies()).get("anaf_oauth_state")?.value;
+  if (!expected || expected !== searchParams.get("state")) {
+    return redirectTo(false, "Sesiunea de autorizare a expirat. Incearca din nou.");
+  }
 
   try {
     await exchangeCodeForToken(code);

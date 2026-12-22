@@ -520,6 +520,18 @@ export default async function AdminLayout({
                     }
                   />
                   <NavItem
+                    href="/admin/aprovizionare/efactura"
+                    label="e-Facturi primite"
+                    description="Din ANAF, de la furnizori"
+                    icon={
+                      <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <path d="M7 10l5 5 5-5" />
+                        <path d="M12 15V3" />
+                      </svg>
+                    }
+                  />
+                  <NavItem
                     href="/admin/aprovizionare/facturi"
                     label="Facturi furnizor"
                     description="AP / plăți furnizori"

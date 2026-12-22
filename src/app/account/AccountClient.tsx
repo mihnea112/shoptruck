@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import WishlistClient from "@/app/dorinte/WishlistClient";
+import { COUNTIES } from "@/lib/efactura/address";
 
 export default function AccountClient() {
   const [activeTab, setActiveTab] = useState<"profile" | "offers" | "orders" | "favorites">("profile");
@@ -55,6 +56,7 @@ function ProfileForm() {
     phone: "",
     address: "",
     city: "",
+    county: "",
     postalCode: "",
     country: "România",
     kind: "" as string,
@@ -279,7 +281,7 @@ function ProfileForm() {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 sm:grid-cols-2">
         <div>
           <label className="block text-xs sm:text-sm font-medium text-slate-900 mb-1 sm:mb-2">
             Oraș
@@ -292,6 +294,23 @@ function ProfileForm() {
             className="w-full rounded-lg border border-slate-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:border-amber-600 focus:outline-none transition"
             placeholder="Ex: București"
           />
+        </div>
+        <div>
+          <label htmlFor="county" className="block text-xs sm:text-sm font-medium text-slate-900 mb-1 sm:mb-2">
+            Județ
+          </label>
+          <select
+            id="county"
+            name="county"
+            value={formData.county}
+            onChange={handleChange}
+            className="w-full rounded-lg border border-slate-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-slate-900 focus:border-amber-600 focus:outline-none transition"
+          >
+            <option value="">Alege județul</option>
+            {COUNTIES.map((c) => (
+              <option key={c.code} value={c.name}>{c.name}</option>
+            ))}
+          </select>
         </div>
         <div>
           <label className="block text-xs sm:text-sm font-medium text-slate-900 mb-1 sm:mb-2">
