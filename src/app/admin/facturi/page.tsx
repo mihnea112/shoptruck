@@ -318,13 +318,15 @@ export default function FacturiPage() {
                       >
                         {downloading === inv.id ? "..." : "PDF"}
                       </button>
-                      <button
-                        onClick={() => deleteInvoice(inv)}
-                        disabled={deleting === inv.id}
-                        className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition disabled:opacity-50"
-                      >
-                        {deleting === inv.id ? "..." : "Sterge"}
-                      </button>
+                      {inv.invoice_type === "proforma" && (
+                        <button
+                          onClick={() => deleteInvoice(inv)}
+                          disabled={deleting === inv.id}
+                          className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition disabled:opacity-50"
+                        >
+                          {deleting === inv.id ? "..." : "Sterge"}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

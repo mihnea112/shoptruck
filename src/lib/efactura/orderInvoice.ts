@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "@/lib/db";
+import { nextInvoiceNumber } from "@/lib/invoice-number";
 import { sendInvoiceToAnaf } from "./send";
 
 export type OrderInvoiceResult =
@@ -47,45 +48,48 @@ export async function createAndSendInvoiceForOrder(orderId: string): Promise<Ord
     }
     const totalGross = totalNet + totalTax;
 
-    const year = new Date().getFullYear();
-    const series = `CCATR${year}`;
-    const nextNumRows = (await sql`
-      SELECT COALESCE(MAX(number), 0) + 1 AS next_num FROM invoice WHERE series = ${series}
-    `) as any[];
-    const invoiceNumber = nextNumRows[0]?.next_num ?? 1;
-    const invoiceDate = new Date().toISOString().split("T")[0];
-
     const taxFrac = Number(orderItems[0]?.tax_rate ?? 0.21);
     const taxRatePct = taxFrac <= 1 ? Math.round(taxFrac * 100) : taxFrac;
 
-    const inserted = (await sql`
-      INSERT INTO invoice (
-        order_id, account_id, vehicle_id, invoice_type,
-        series, number, invoice_date,
-        delivery_method, payment_method, tax_rate_pct,
-        total_net, total_tax, total_gross, notes
-      ) VALUES (
-        ${orderId}::uuid, ${order.account_id}::uuid, ${order.vehicle_id || null}::uuid,
-        'definitiva', ${series}, ${invoiceNumber}, ${invoiceDate}::date,
-        ${order.delivery_method || ""}, ${order.payment_method || "card"}, ${taxRatePct},
-        ${totalNet}, ${totalTax}, ${totalGross}, ${order.notes || null}
-      ) RETURNING id
-    `) as any[];
-    invoiceId = inserted[0].id;
-
-    for (let i = 0; i < orderItems.length; i++) {
-      const item = orderItems[i];
-      await sql`
-        INSERT INTO invoice_item (
-          invoice_id, product_id, code, name, uom,
-          quantity, unit_price_net, line_net, line_tax, sort_order
-        ) VALUES (
-          ${invoiceId}::uuid, ${item.product_id}::uuid, ${item.sku || ""}, ${item.name},
-          ${item.uom || "BUC"}, ${Number(item.qty)}, ${Number(item.unit_price_net)},
-          ${Number(item.line_net)}, ${Number(item.line_tax)}, ${i}
-        )
+    invoiceId = await sql.begin(async (tx: any) => {
+      const { series, number: invoiceNumber, date: invoiceDate } = await nextInvoiceNumber(tx, "definitiva");
+      // Checked again under the lock: EuPlatesc can deliver the same payment twice at once
+      const already = await tx`
+        SELECT id FROM invoice WHERE order_id = ${orderId}::uuid AND invoice_type = 'definitiva' LIMIT 1
       `;
-    }
+      if (already.length) return already[0].id;
+
+      const inserted = (await tx`
+        INSERT INTO invoice (
+          order_id, account_id, vehicle_id, invoice_type,
+          series, number, invoice_date,
+          delivery_method, payment_method, tax_rate_pct,
+          total_net, total_tax, total_gross, notes
+        ) VALUES (
+          ${orderId}::uuid, ${order.account_id}::uuid, ${order.vehicle_id || null}::uuid,
+          'definitiva', ${series}, ${invoiceNumber}, ${invoiceDate}::date,
+          ${order.delivery_method || ""}, ${order.payment_method || "card"}, ${taxRatePct},
+          ${totalNet}, ${totalTax}, ${totalGross}, ${order.notes || null}
+        ) RETURNING id
+      `) as any[];
+      const newId = inserted[0].id;
+
+      for (let i = 0; i < orderItems.length; i++) {
+        const item = orderItems[i];
+        await tx`
+          INSERT INTO invoice_item (
+            invoice_id, product_id, code, name, uom,
+            quantity, unit_price_net, line_net, line_tax, sort_order
+          ) VALUES (
+            ${newId}::uuid, ${item.product_id}::uuid, ${item.sku || ""}, ${item.name},
+            ${item.uom || "BUC"}, ${Number(item.qty)}, ${Number(item.unit_price_net)},
+            ${Number(item.line_net)}, ${Number(item.line_tax)}, ${i}
+          )
+        `;
+      }
+
+      return newId;
+    });
   }
 
   const sendResult = await sendInvoiceToAnaf(invoiceId);

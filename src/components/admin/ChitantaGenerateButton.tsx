@@ -110,7 +110,7 @@ export default function ChitantaGenerateButton({ orderId, totalGross }: { orderI
                 </label>
                 <input
                   type="text"
-                  placeholder="ex: cvf CCATR2026 15"
+                  placeholder="ex: cvf WEB2026 15"
                   value={invoiceRef}
                   onChange={(e) => setInvoiceRef(e.target.value)}
                   className={inputCls}

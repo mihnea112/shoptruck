@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/api";
 import { sql } from "@/lib/db";
 import { decryptPII } from "@/lib/crypto/pii";
+import { nextInvoiceNumber, romanianDate, type InvoiceType } from "@/lib/invoice-number";
 
 function json(data: any, status = 200) {
   return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
@@ -70,14 +71,13 @@ export async function DELETE(req: Request) {
   const id = searchParams.get("id")?.trim();
   if (!id) return json({ error: "id este obligatoriu." }, 400);
 
-  // An invoice registered with ANAF is a fiscal document; test submissions don't count
+  // Final invoices stay, even if not sent yet: deleting one leaves a gap in the series
   const deleted = await sql`
     DELETE FROM invoice
-    WHERE id = ${id}::uuid
-      AND NOT (COALESCE(anaf_status, '') IN ('se_trimite', 'trimisa', 'ok') AND COALESCE(anaf_env, 'prod') = 'prod')
+    WHERE id = ${id}::uuid AND invoice_type = 'proforma'
     RETURNING id
   `;
-  if (!deleted.length) return json({ error: "Factura a fost trimisa la ANAF si nu mai poate fi stearsa." }, 409);
+  if (!deleted.length) return json({ error: "Doar proformele pot fi sterse. O factura definitiva ramane in serie." }, 409);
 
   return json({ ok: true });
 }
@@ -88,7 +88,7 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => null);
   const orderId = String(body?.orderId ?? "").trim();
-  const invoiceType: string = body?.invoiceType === "proforma" ? "proforma" : "definitiva";
+  const invoiceType: InvoiceType = body?.invoiceType === "proforma" ? "proforma" : "definitiva";
   const deliveryMethod = String(body?.deliveryMethod ?? "").trim();
   const paymentMethod = String(body?.paymentMethod ?? "").trim();
   const dueDays = Number(body?.dueDays) || null;
@@ -150,77 +150,68 @@ export async function POST(req: Request) {
   }
   const totalGross = totalNet + totalTax;
 
-  // Generate series + number
-  const year = new Date().getFullYear();
-  const series = `CCATR${year}`;
-
-  const nextNumRows = (await sql`
-    SELECT COALESCE(MAX(number), 0) + 1 AS next_num
-    FROM invoice WHERE series = ${series}
-  `) as any[];
-  const invoiceNumber = nextNumRows[0]?.next_num ?? 1;
-
-  const invoiceDate = new Date().toISOString().split("T")[0];
-  const dueDate = finalDueDays
-    ? new Date(Date.now() + finalDueDays * 86400000).toISOString().split("T")[0]
-    : null;
-
   // Tax rate from first item
   const taxFrac = Number(orderItems[0]?.tax_rate ?? 0.21);
   const taxRatePct = taxFrac <= 1 ? Math.round(taxFrac * 100) : taxFrac;
 
-  // Insert invoice
-  const inserted = (await sql`
-    INSERT INTO invoice (
-      order_id, offer_id, account_id, vehicle_id, invoice_type,
-      series, number, invoice_date, due_date,
-      delivery_method, payment_method, plate_no, tax_rate_pct,
-      total_net, total_tax, total_gross, notes, created_by
-    ) VALUES (
-      ${orderId}::uuid, ${order.offer_id || null}::uuid, ${order.account_id}::uuid,
-      ${order.vehicle_id || null}::uuid,
-      ${invoiceType}, ${series}, ${invoiceNumber},
-      ${invoiceDate}::date, ${dueDate}::date,
-      ${finalDeliveryMethod}, ${finalPaymentMethod},
-      ${order.plate_no || ""}, ${taxRatePct},
-      ${totalNet}, ${totalTax}, ${totalGross},
-      ${order.notes || null}, ${user.userId}::uuid
-    ) RETURNING id
-  `) as any[];
+  const created = await sql.begin(async (tx: any) => {
+    const { series, number: invoiceNumber, date: invoiceDate } = await nextInvoiceNumber(tx, invoiceType);
+    const dueDate = finalDueDays ? romanianDate(new Date(Date.now() + finalDueDays * 86400000)) : null;
 
-  const invoiceId = inserted[0]?.id;
+    if (invoiceType === "definitiva") {
+      const existing = await tx`
+        SELECT series, number FROM invoice WHERE order_id = ${orderId}::uuid AND invoice_type = 'definitiva' LIMIT 1
+      `;
+      if (existing.length) return { duplicate: `${existing[0].series}/${existing[0].number}` };
+    }
 
-  // Insert items
-  for (let i = 0; i < orderItems.length; i++) {
-    const item = orderItems[i];
-    await sql`
-      INSERT INTO invoice_item (
-        invoice_id, product_id, code, name, uom,
-        quantity, unit_price_net, line_net, line_tax, sort_order
+    const inserted = (await tx`
+      INSERT INTO invoice (
+        order_id, offer_id, account_id, vehicle_id, invoice_type,
+        series, number, invoice_date, due_date,
+        delivery_method, payment_method, plate_no, tax_rate_pct,
+        total_net, total_tax, total_gross, notes, created_by
       ) VALUES (
-        ${invoiceId}::uuid,
-        ${item.product_id}::uuid,
-        ${item.sku || ""},
-        ${item.name},
-        ${item.uom || "BUC"},
-        ${Number(item.qty)},
-        ${Number(item.unit_price_net)},
-        ${Number(item.line_net)},
-        ${Number(item.line_tax)},
-        ${i}
-      )
-    `;
-  }
+        ${orderId}::uuid, ${order.offer_id || null}::uuid, ${order.account_id}::uuid,
+        ${order.vehicle_id || null}::uuid,
+        ${invoiceType}, ${series}, ${invoiceNumber},
+        ${invoiceDate}::date, ${dueDate}::date,
+        ${finalDeliveryMethod}, ${finalPaymentMethod},
+        ${order.plate_no || ""}, ${taxRatePct},
+        ${totalNet}, ${totalTax}, ${totalGross},
+        ${order.notes || null}, ${user.userId}::uuid
+      ) RETURNING id
+    `) as any[];
 
-  return json({
-    ok: true,
-    invoice: {
-      id: invoiceId,
-      series,
-      number: invoiceNumber,
-      invoiceType,
-      invoiceDate,
-      dueDate,
-    },
+    const invoiceId = inserted[0]?.id;
+
+    // Insert items
+    for (let i = 0; i < orderItems.length; i++) {
+      const item = orderItems[i];
+      await tx`
+        INSERT INTO invoice_item (
+          invoice_id, product_id, code, name, uom,
+          quantity, unit_price_net, line_net, line_tax, sort_order
+        ) VALUES (
+          ${invoiceId}::uuid,
+          ${item.product_id}::uuid,
+          ${item.sku || ""},
+          ${item.name},
+          ${item.uom || "BUC"},
+          ${Number(item.qty)},
+          ${Number(item.unit_price_net)},
+          ${Number(item.line_net)},
+          ${Number(item.line_tax)},
+          ${i}
+        )
+      `;
+    }
+
+    return { invoice: { id: invoiceId, series, number: invoiceNumber, invoiceType, invoiceDate, dueDate } };
   });
+
+  if ("duplicate" in created) {
+    return json({ error: `Comanda are deja factura definitiva ${created.duplicate}.` }, 409);
+  }
+  return json({ ok: true, invoice: created.invoice });
 }
