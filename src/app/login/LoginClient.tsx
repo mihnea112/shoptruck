@@ -100,6 +100,12 @@ export default function LoginClient({ initialNext }: { initialNext: string | nul
                 />
               </div>
 
+              <div className="text-right">
+                <Link href="/forgot-password" className="text-xs font-medium text-slate-700 hover:text-amber-800 transition">
+                  Ai uitat parola?
+                </Link>
+              </div>
+
               {error ? (
                 <div className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700">
                   {error}

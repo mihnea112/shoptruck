@@ -17,7 +17,7 @@ export function mapSignUpError(err: { code?: string; message?: string; status?: 
   const message = String(err?.message ?? "").toLowerCase();
 
   if (code === "user_already_exists" || message.includes("already registered") || message.includes("already exists")) {
-    return { status: 409, error: "Există deja un cont cu acest email. Autentifică-te sau folosește „Am uitat parola”." };
+    return { status: 409, error: "Există deja un cont cu acest email. Autentifică-te sau folosește „Ai uitat parola?”." };
   }
   if (code === "weak_password" || message.includes("password")) {
     return { status: 400, error: "Parola este prea slabă. Folosește minim 8 caractere, cu litere și cifre." };
