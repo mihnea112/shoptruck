@@ -54,9 +54,9 @@ export default function SignupClient({
       payload.phone = phone || undefined;
     } else {
       payload.companyName = companyName;
-      payload.vatId = vatId || undefined;
+      payload.vatId = vatId;
       payload.regNo = regNo || undefined;
-      payload.contactName = contactName || undefined;
+      payload.contactName = contactName;
       payload.contactPhone = contactPhone || undefined;
       payload.contactEmail = contactEmail || undefined;
     }
@@ -202,11 +202,13 @@ export default function SignupClient({
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-xs text-slate-600">
-                        CUI (opțional)
+                        CUI
                       </label>
                       <input
                         value={vatId}
                         onChange={(e) => setVatId(e.target.value)}
+                        required
+                        placeholder="ex: RO12345678"
                         className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#feab1f]"
                       />
                     </div>
@@ -225,11 +227,12 @@ export default function SignupClient({
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-xs text-slate-600">
-                        Persoană contact (opțional)
+                        Persoană contact
                       </label>
                       <input
                         value={contactName}
                         onChange={(e) => setContactName(e.target.value)}
+                        required
                         className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#feab1f]"
                       />
                     </div>

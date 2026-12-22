@@ -9,11 +9,11 @@ function safeNext(v: unknown): string | null {
   return next;
 }
 
-export default function RegisterPage({
+export default async function RegisterPage({
   searchParams,
 }: {
-  searchParams: { [key: string]: string | string[] | undefined };
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const initialNext = safeNext(searchParams?.next);
+  const initialNext = safeNext((await searchParams)?.next);
   return <SignupClient initialNext={initialNext} />;
 }

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { sql } from "@/lib/db";
 import { encryptPII } from "@/lib/crypto/pii";
+import { normalizeCui, mapSignUpError } from "@/lib/validators/account";
 
 function json(data: any, status = 200) {
   return NextResponse.json(data, {
@@ -140,10 +141,19 @@ export async function POST(req: Request) {
     displayName = companyName;
     legalName = companyName;
 
-    taxId = cleanText((body as any)?.vatId, 50);
+    if (!cleanText((body as any)?.vatId, 50)) {
+      return json({ ok: false, error: "Completează CUI-ul firmei." }, 400);
+    }
+    taxId = normalizeCui((body as any)?.vatId);
+    if (!taxId) {
+      return json({ ok: false, error: "CUI invalid. Scrie doar cifrele, cu sau fără RO (ex: RO12345678)." }, 400);
+    }
     regNo = cleanText((body as any)?.regNo, 80);
 
     const contactName = cleanText((body as any)?.contactName, 200);
+    if (!contactName) {
+      return json({ ok: false, error: "Completează persoana de contact." }, 400);
+    }
     const contactPhone = cleanText((body as any)?.contactPhone, 50);
     const contactEmailRaw = normalizeEmail((body as any)?.contactEmail);
     const contactEmailOk = contactEmailRaw ? isValidEmail(contactEmailRaw) : false;
@@ -177,11 +187,9 @@ export async function POST(req: Request) {
     });
 
     if (signUpError || !signUpData?.user?.id) {
-      console.error("Supabase signup error:", signUpError);
-      const msg = signUpError?.message?.includes("already exists")
-        ? "Există deja un cont cu acest email."
-        : "Eroare la crearea contului. Încearcă din nou.";
-      return json({ ok: false, error: msg }, signUpError?.status || 500);
+      console.error("Supabase signup error:", signUpError?.code, signUpError?.status, signUpError?.message);
+      const mapped = mapSignUpError(signUpError);
+      return json({ ok: false, error: mapped.error }, mapped.status);
     }
 
     supabaseUserId = signUpData.user.id;
@@ -204,9 +212,9 @@ export async function POST(req: Request) {
             display_name = COALESCE(display_name, ${displayName}),
             legal_name = COALESCE(legal_name, ${legalName}),
             full_name = COALESCE(full_name, ${kind === "individual" ? displayName : null}),
-            phone = COALESCE(phone, ${phone}),
-            tax_id = COALESCE(tax_id, ${taxId}),
-            reg_no = COALESCE(reg_no, ${regNo}),
+            phone = COALESCE(phone, ${encryptPII(phone)}),
+            tax_id = COALESCE(tax_id, ${encryptPII(taxId)}),
+            reg_no = COALESCE(reg_no, ${encryptPII(regNo)}),
             roles = COALESCE(NULLIF(roles, ARRAY[]::TEXT[]), ARRAY[]::TEXT[]),
             is_active = true,
             updated_at = now()
