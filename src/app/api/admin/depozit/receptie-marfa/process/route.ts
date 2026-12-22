@@ -41,6 +41,8 @@ export async function POST(req: Request) {
   const documentNumber = String(body?.documentNumber ?? "").trim() || null;
   const supplierName = String(body?.supplierName ?? "").trim() || null;
   const note = String(body?.note ?? "").trim() || null;
+  const paymentDue = String(body?.paymentDue ?? "").trim() || null;
+  const paymentMethod = String(body?.paymentMethod ?? "").trim() || null;
   const efacturaId = String(body?.efacturaId ?? "").trim() || null;
   const source: string = efacturaId ? "efactura" : body?.source === "pdf" ? "pdf" : "manual";
 
@@ -54,7 +56,7 @@ export async function POST(req: Request) {
   try {
     // All or nothing: a failure halfway must not leave part of the stock added
     return await sql.begin((tx) =>
-      saveReceipt(tx, { items, warehouseId, documentNumber, supplierName, note, source, efacturaId, userId: user.userId })
+      saveReceipt(tx, { items, warehouseId, documentNumber, supplierName, note, paymentDue, paymentMethod, source, efacturaId, userId: user.userId })
     );
   } catch (e: any) {
     console.error("[receptie-marfa/process]", e);
@@ -68,18 +70,20 @@ type ReceiptInput = {
   documentNumber: string | null;
   supplierName: string | null;
   note: string | null;
+  paymentDue: string | null;
+  paymentMethod: string | null;
   source: string;
   efacturaId: string | null;
   userId: string;
 };
 
 async function saveReceipt(sql: any, input: ReceiptInput) {
-  const { items, warehouseId, documentNumber, supplierName, note, source, efacturaId, userId } = input;
+  const { items, warehouseId, documentNumber, supplierName, note, paymentDue, paymentMethod, source, efacturaId, userId } = input;
 
   // Create the receipt header
   const receiptRows = (await sql`
-    INSERT INTO goods_receipt (document_number, supplier_name, note, source, uploaded_by)
-    VALUES (${documentNumber}, ${supplierName}, ${note}, ${source}, ${userId}::uuid)
+    INSERT INTO goods_receipt (document_number, supplier_name, note, payment_due, payment_method, source, uploaded_by)
+    VALUES (${documentNumber}, ${supplierName}, ${note}, ${paymentDue}::date, ${paymentMethod}, ${source}, ${userId}::uuid)
     RETURNING id
   `) as any[];
 

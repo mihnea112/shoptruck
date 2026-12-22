@@ -42,3 +42,6 @@ next-env.d.ts
 
 # catalog import backups
 /backups
+
+# SQL files stay local
+*.sql

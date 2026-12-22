@@ -73,7 +73,7 @@ export async function GET(
         dueDate: null,
         taxRatePct,
         deliveryMethod: order.delivery_method === "pickup" ? "ridicare din depozit" : "curier",
-        paymentMethod: order.payment_method === "card" ? "card" : "OP",
+        paymentMethod: order.payment_method || "transfer",
         plateNo: "",
         customer: {
           display_name: acct.display_name || "",

@@ -6,6 +6,7 @@ import { getValidCodePct } from "@/lib/welcome-discount";
 import { decryptPII, encryptPII } from "@/lib/crypto/pii";
 import { getEpClient, getAppUrl } from "@/lib/euplatesc";
 import { COUNTIES, countryCode } from "@/lib/efactura/address";
+import { getAllowedPaymentMethods } from "@/lib/checkout-payments";
 
 function toPublicUrl(path: string | null): string | null {
   if (!path) return null;
@@ -149,6 +150,7 @@ export async function GET(req: Request) {
       class_discount_pct: classDiscountPct,
       code_pct: codePct,
       warehouses,
+      payment_methods: await getAllowedPaymentMethods(user.userId),
     });
   } catch (e: any) {
     console.error("[API checkout GET]", e);
@@ -176,7 +178,11 @@ export async function POST(req: Request) {
     const notes = body?.notes?.trim() || "";
     const deliveryMethod = body?.delivery_method === "pickup" ? "pickup" : "courier";
     const pickupWarehouseId = body?.pickup_warehouse_id?.trim() || null;
-    const paymentMethod = body?.payment_method === "transfer" ? "transfer" : "card";
+    const allowedMethods = await getAllowedPaymentMethods(user.userId);
+    const paymentMethod = allowedMethods.find((m) => m === body?.payment_method);
+    if (!paymentMethod) {
+      return json({ ok: false, error: "Metoda de plată aleasă nu este disponibilă pentru contul tău." }, 400);
+    }
 
     if (deliveryMethod === "courier") {
       if (!shippingAddress || !shippingCity) {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { ApiError, requireStaff } from "@/lib/auth/api";
 import { decryptPII } from "@/lib/crypto/pii";
+import { cleanPaymentMethods } from "@/lib/payment-methods";
 
 function json(data: any, status = 200) {
   return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
@@ -94,6 +95,7 @@ export async function PUT(req: Request, ctx: Ctx) {
         payment_method = ${clean(body.payment_method, 200)},
         has_credit = ${body.has_credit === true}, blocked_billing = ${body.blocked_billing === true},
         discount_class_id = ${body.discount_class_id || null},
+        checkout_payment_methods = ${cleanPaymentMethods(body.checkout_payment_methods)},
         is_active = ${body.is_active !== false},
         updated_at = now()
       WHERE id = ${id}::uuid

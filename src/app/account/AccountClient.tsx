@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentMethodLabel } from "@/lib/payment-methods";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import WishlistClient from "@/app/dorinte/WishlistClient";
@@ -763,7 +764,7 @@ function OrdersSection() {
                 </td>
                 <td className="px-4 py-3 text-xs">
                   <span className="text-slate-700">
-                    {o.paymentMethod === "card" ? "Card" : "Transfer"}
+                    {paymentMethodLabel(o.paymentMethod)}
                   </span>
                   {o.paymentStatus && o.paymentStatus !== "not_required" && (
                     <span className={`ml-1 text-[10px] font-medium ${
@@ -800,7 +801,7 @@ function OrdersSection() {
             </div>
             <div className="text-xs text-slate-600 mb-1">
               {o.deliveryMethod === "pickup" ? "Ridicare din depozit" : "Curier"} ·{" "}
-              {o.paymentMethod === "card" ? "Card online" : "Transfer bancar"}
+              {paymentMethodLabel(o.paymentMethod)}
               {o.paymentStatus && o.paymentStatus !== "not_required" && (
                 <span className={`ml-1 font-medium ${
                   o.paymentStatus === "paid" ? "text-emerald-600" :

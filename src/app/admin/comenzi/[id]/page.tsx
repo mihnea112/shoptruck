@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentMethodLabel } from "@/lib/payment-methods";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -40,6 +41,8 @@ type Order = {
   updated_at: string;
   notes?: string | null;
   offerId?: string | null;
+  paymentMethod?: string | null;
+  paymentStatus?: string | null;
   customer?: {
     display_name?: string | null;
     email?: string | null;
@@ -650,6 +653,13 @@ export default function OrderDetailPage() {
           </table>
         </div>
       </div>
+
+      {order.paymentMethod && (
+        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm text-slate-900">
+          Metodă de plată: <strong>{paymentMethodLabel(order.paymentMethod)}</strong>
+          {order.paymentMethod === "card" && (order.paymentStatus === "paid" ? " – plătită" : " – neplătită")}
+        </div>
+      )}
 
       {/* Notes */}
       {order.notes && (

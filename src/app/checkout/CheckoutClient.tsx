@@ -1,6 +1,12 @@
 "use client";
 
 import { COUNTIES } from "@/lib/efactura/address";
+import {
+  CHECKOUT_PAYMENT_METHODS,
+  NEW_CLIENT_PAYMENT_METHODS,
+  paymentMethodLabel,
+  type CheckoutPaymentMethod,
+} from "@/lib/payment-methods";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -72,11 +78,12 @@ export default function CheckoutClient() {
   const [codeMsg, setCodeMsg] = useState("");
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [accountKind, setAccountKind] = useState<string | null>(null);
+  const [paymentMethods, setPaymentMethods] = useState<CheckoutPaymentMethod[]>(NEW_CLIENT_PAYMENT_METHODS);
 
   const [form, setForm] = useState({
     delivery_method: "courier" as "courier" | "pickup",
     pickup_warehouse_id: "",
-    payment_method: "card" as "card" | "transfer",
+    payment_method: "card" as CheckoutPaymentMethod,
     shipping_address: "",
     shipping_city: "",
     shipping_county: "",
@@ -117,6 +124,11 @@ export default function CheckoutClient() {
           setCodeMsg(`Cod aplicat: -${data.code_pct}%`);
         }
         setWarehouses(data.warehouses || []);
+        const methods: CheckoutPaymentMethod[] = data.payment_methods || NEW_CLIENT_PAYMENT_METHODS;
+        setPaymentMethods(methods);
+        setForm((prev) =>
+          methods.includes(prev.payment_method) ? prev : { ...prev, payment_method: methods[0] }
+        );
 
         const p: CheckoutProfile | null = data.profile;
         if (p && !profileLoaded.current) {
@@ -509,50 +521,31 @@ export default function CheckoutClient() {
               💳 Metoda de plată
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label
-                className={`
-                  flex items-center gap-3 rounded-xl border-2 p-4 cursor-pointer transition
-                  ${form.payment_method === "card"
-                    ? "border-amber-400 bg-amber-50"
-                    : "border-slate-200 hover:border-slate-300"
-                  }
-                `}
-              >
-                <input
-                  type="radio"
-                  name="payment_method"
-                  value="card"
-                  checked={form.payment_method === "card"}
-                  onChange={handleChange}
-                  className="accent-amber-500"
-                />
-                <div>
-                  <div className="text-sm font-semibold text-slate-900">Card online</div>
-                  <div className="text-xs text-slate-700">Plată securizată prin EuPlătesc</div>
-                </div>
-              </label>
-              <label
-                className={`
-                  flex items-center gap-3 rounded-xl border-2 p-4 cursor-pointer transition
-                  ${form.payment_method === "transfer"
-                    ? "border-amber-400 bg-amber-50"
-                    : "border-slate-200 hover:border-slate-300"
-                  }
-                `}
-              >
-                <input
-                  type="radio"
-                  name="payment_method"
-                  value="transfer"
-                  checked={form.payment_method === "transfer"}
-                  onChange={handleChange}
-                  className="accent-amber-500"
-                />
-                <div>
-                  <div className="text-sm font-semibold text-slate-900">Transfer bancar</div>
-                  <div className="text-xs text-slate-700">Plată prin ordin de plată</div>
-                </div>
-              </label>
+              {paymentMethods.map((method) => (
+                <label
+                  key={method}
+                  className={`
+                    flex items-center gap-3 rounded-xl border-2 p-4 cursor-pointer transition
+                    ${form.payment_method === method
+                      ? "border-amber-400 bg-amber-50"
+                      : "border-slate-200 hover:border-slate-300"
+                    }
+                  `}
+                >
+                  <input
+                    type="radio"
+                    name="payment_method"
+                    value={method}
+                    checked={form.payment_method === method}
+                    onChange={handleChange}
+                    className="accent-amber-500"
+                  />
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900">{CHECKOUT_PAYMENT_METHODS[method].label}</div>
+                    <div className="text-xs text-slate-700">{CHECKOUT_PAYMENT_METHODS[method].hint}</div>
+                  </div>
+                </label>
+              ))}
             </div>
           </section>
 
@@ -701,7 +694,7 @@ export default function CheckoutClient() {
               <div className="flex justify-between text-sm text-slate-700">
                 <span>Plată:</span>
                 <span className="font-medium">
-                  {form.payment_method === "card" ? "Card online" : "Transfer bancar"}
+                  {paymentMethodLabel(form.payment_method)}
                 </span>
               </div>
             </div>

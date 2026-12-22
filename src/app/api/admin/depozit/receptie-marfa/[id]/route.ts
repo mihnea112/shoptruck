@@ -16,6 +16,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       gr.document_number,
       gr.supplier_name,
       gr.note,
+      gr.payment_due::text AS payment_due,
+      gr.payment_method,
       gr.source,
       gr.created_at,
       p.full_name AS created_by_name
@@ -44,4 +46,24 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   `) as any[];
 
   return json({ ok: true, receipt: receipts[0], items });
+}
+
+/** Payment term and method, for invoices received without them. */
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  await requireWarehouse(req);
+  const { id } = await params;
+  const body = await req.json().catch(() => null);
+  const paymentDue = String(body?.paymentDue ?? "").trim() || null;
+  const paymentMethod = String(body?.paymentMethod ?? "").trim().slice(0, 200) || null;
+
+  if (paymentDue && !/^\d{4}-\d{2}-\d{2}$/.test(paymentDue)) return json({ ok: false, error: "Termen de plată invalid." }, 400);
+
+  const rows = (await sql`
+    UPDATE goods_receipt SET payment_due = ${paymentDue}::date, payment_method = ${paymentMethod}
+    WHERE id = ${id}::uuid
+    RETURNING id
+  `) as any[];
+  if (!rows.length) return json({ ok: false, error: "Recepția nu a fost găsită." }, 404);
+
+  return json({ ok: true });
 }

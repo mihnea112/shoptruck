@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { ApiError, requireStaff } from "@/lib/auth/api";
+import { cleanPaymentMethods } from "@/lib/payment-methods";
 import { decryptPII } from "@/lib/crypto/pii";
 
 function json(data: any, status = 200) {
@@ -155,7 +156,7 @@ export async function POST(req: Request) {
         email, phone, website, sms_phone,
         delivery_method,
         credit_days, max_credit_days, credit_limit, payment_method, has_credit, blocked_billing,
-        discount_class_id
+        discount_class_id, checkout_payment_methods
       ) VALUES (
         ${partnerType}, ${kind}, ${clean(body.code, 20)}, ${displayName}, ${clean(body.legal_name, 300)},
         ${clean(body.tax_id, 60)}, ${clean(body.reg_no, 80)},
@@ -173,7 +174,7 @@ export async function POST(req: Request) {
         ${Number(body.credit_days) || 0}, ${body.max_credit_days ? Number(body.max_credit_days) : null},
         ${Number(body.credit_limit) || 0}, ${clean(body.payment_method, 200)},
         ${body.has_credit === true}, ${body.blocked_billing === true},
-        ${body.discount_class_id || null}
+        ${body.discount_class_id || null}, ${cleanPaymentMethods(body.checkout_payment_methods)}
       )
       RETURNING id
     `;

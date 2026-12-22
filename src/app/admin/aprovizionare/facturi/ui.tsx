@@ -1,12 +1,15 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
+import { PAYMENT_OPTIONS } from "@/lib/partner-options";
 
 type Invoice = {
   id: string;
   document_number: string | null;
   supplier_name: string | null;
   note: string | null;
+  payment_due: string | null;
+  payment_method: string | null;
   created_at: string;
   items_count: number;
   total_value: string;
@@ -67,8 +70,26 @@ export function FacturiFurnizorClient() {
     }
   }
 
+  async function savePayment(inv: Invoice, change: Partial<Pick<Invoice, "payment_due" | "payment_method">>) {
+    const next = { ...inv, ...change };
+    setInvoices((list) => list.map((i) => (i.id === inv.id ? next : i)));
+    try {
+      const res = await fetch(`/api/admin/depozit/receptie-marfa/${inv.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentDue: next.payment_due, paymentMethod: next.payment_method }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error);
+      setError(null);
+    } catch (e: any) {
+      setInvoices((list) => list.map((i) => (i.id === inv.id ? inv : i)));
+      setError(e?.message || "Eroare la salvare.");
+    }
+  }
+
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
+    <div className="mx-auto max-w-6xl space-y-4 p-4 md:p-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Facturi furnizor</h1>
         <p className="text-sm text-slate-700">Facturile introduse la Recepție marfă. Valorile sunt fără TVA.</p>
@@ -93,6 +114,8 @@ export function FacturiFurnizorClient() {
               <th className="px-3 py-2">Nr. factură</th>
               <th className="px-3 py-2">Furnizor</th>
               <th className="px-3 py-2">Data recepției</th>
+              <th className="px-3 py-2">Termen de plată</th>
+              <th className="px-3 py-2">Modalitate de plată</th>
               <th className="px-3 py-2 text-right">Produse</th>
               <th className="px-3 py-2 text-right">Valoare fără TVA</th>
             </tr>
@@ -108,12 +131,40 @@ export function FacturiFurnizorClient() {
                   </td>
                   <td className="px-3 py-2">{inv.supplier_name || "–"}</td>
                   <td className="whitespace-nowrap px-3 py-2">{new Date(inv.created_at).toLocaleDateString("ro-RO")}</td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    {inv.payment_due ? inv.payment_due.split("-").reverse().join(".") : "–"}
+                  </td>
+                  <td className="px-3 py-2">{inv.payment_method || "–"}</td>
                   <td className="px-3 py-2 text-right">{inv.items_count}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right font-semibold">{lei(Number(inv.total_value))}</td>
                 </tr>
                 {openId === inv.id && (
                   <tr className="bg-slate-50">
-                    <td colSpan={5} className="px-3 py-3">
+                    <td colSpan={7} className="px-3 py-3">
+                      <div className="mb-3 flex flex-wrap gap-4">
+                        <label className="text-xs font-semibold text-slate-700">
+                          Termen de plată
+                          <input
+                            type="date"
+                            value={inv.payment_due || ""}
+                            onChange={(e) => savePayment(inv, { payment_due: e.target.value || null })}
+                            className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-normal text-slate-900"
+                          />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-700">
+                          Modalitate de plată
+                          <select
+                            value={inv.payment_method || ""}
+                            onChange={(e) => savePayment(inv, { payment_method: e.target.value || null })}
+                            className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-normal text-slate-900"
+                          >
+                            <option value="">— Nesetată —</option>
+                            {PAYMENT_OPTIONS.map((o) => (
+                              <option key={o} value={o}>{o}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
                       {inv.note && <p className="mb-2 text-slate-800">Notă: {inv.note}</p>}
                       {!details[inv.id] ? (
                         <p className="text-slate-700">Se încarcă…</p>
@@ -136,7 +187,7 @@ export function FacturiFurnizorClient() {
             ))}
             {invoices.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-slate-700">
+                <td colSpan={7} className="px-3 py-6 text-center text-slate-700">
                   {loading ? "Se încarcă…" : "Nicio factură găsită."}
                 </td>
               </tr>

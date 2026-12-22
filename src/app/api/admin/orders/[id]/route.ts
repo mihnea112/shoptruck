@@ -25,6 +25,8 @@ export async function GET(
         o.created_at,
         o.updated_at,
         o.warehouse_id,
+        o.payment_method,
+        o.payment_status,
 
         w.code as warehouse_code,
         w.name as warehouse_name,
@@ -106,6 +108,8 @@ export async function GET(
       notes: decryptPII(order.notes) || order.notes || "",
 
       offerId: order.offer_id ?? null,
+      paymentMethod: order.payment_method ?? null,
+      paymentStatus: order.payment_status ?? null,
       accountId: order.account_id ?? null,
       vehicleId: order.vehicle_id ?? null,
 

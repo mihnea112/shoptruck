@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import { PAYMENT_OPTIONS } from "@/lib/partner-options";
 
 type ParsedItem = {
   code: string;
@@ -52,6 +53,8 @@ export function ReceptieMarfaClient() {
   const [documentNumber, setDocumentNumber] = useState("");
   const [supplierName, setSupplierName] = useState("");
   const [note, setNote] = useState("");
+  const [paymentDue, setPaymentDue] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("");
 
   // Load warehouses on mount + restore last selection
   useEffect(() => {
@@ -112,6 +115,7 @@ export function ReceptieMarfaClient() {
         setEfacturaId(id);
         setDocumentNumber(invoice.number);
         setSupplierName(invoice.supplier.name);
+        setPaymentDue(invoice.dueDate || "");
         setItems(data.items);
         setMode("manual");
         setStep("review");
@@ -325,6 +329,8 @@ export function ReceptieMarfaClient() {
           documentNumber,
           supplierName,
           note,
+          paymentDue,
+          paymentMethod,
           source: mode === "pdf" ? "pdf" : "manual",
           efacturaId,
           items: toProcess.map((i) => ({
@@ -349,7 +355,7 @@ export function ReceptieMarfaClient() {
     } finally {
       setSubmitting(false);
     }
-  }, [items, warehouseId, documentNumber, supplierName, note, mode, efacturaId]);
+  }, [items, warehouseId, documentNumber, supplierName, note, paymentDue, paymentMethod, mode, efacturaId]);
 
   // ── Item helpers ──
   const updateItem = (idx: number, field: keyof ParsedItem, value: any) => {
@@ -395,6 +401,8 @@ export function ReceptieMarfaClient() {
     setDocumentNumber("");
     setSupplierName("");
     setNote("");
+    setPaymentDue("");
+    setPaymentMethod("");
     if (efacturaId) {
       setEfacturaId(null);
       window.history.replaceState(null, "", window.location.pathname);
@@ -526,6 +534,34 @@ export function ReceptieMarfaClient() {
                 placeholder="Observații…"
                 className={inputCls}
               />
+            </div>
+            <div>
+              <label htmlFor="payment_due" className="block text-xs font-medium text-slate-700 mb-1">
+                Termen de plată
+              </label>
+              <input
+                id="payment_due"
+                type="date"
+                value={paymentDue}
+                onChange={(e) => setPaymentDue(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label htmlFor="payment_method" className="block text-xs font-medium text-slate-700 mb-1">
+                Modalitate de plată
+              </label>
+              <select
+                id="payment_method"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className={inputCls}
+              >
+                <option value="">— Nesetată —</option>
+                {PAYMENT_OPTIONS.map((o) => (
+                  <option key={o} value={o}>{o}</option>
+                ))}
+              </select>
             </div>
           </div>
         </div>

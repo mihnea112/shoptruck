@@ -4,6 +4,7 @@ import NameplatesPanel from "@/components/admin/NameplatesPanel";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { DELIVERY_OPTIONS, PAYMENT_OPTIONS } from "@/lib/partner-options";
+import { ALL_PAYMENT_METHODS, paymentMethodLabel } from "@/lib/payment-methods";
 
 /* ── Types ─────────────────────────────────────────────── */
 
@@ -655,6 +656,7 @@ function PartnerDetailModal({ partner, onClose, onEdit }: {
                       <InfoRow label="Zile credit" value={d.credit_days} />
                       <InfoRow label="Mod plată" value={d.payment_method} />
                       <InfoRow label="Mod livrare" value={d.delivery_method} />
+                      <InfoRow label="Plată în magazin online" value={d.checkout_payment_methods?.map(paymentMethodLabel).join(", ") || "Automat"} />
                     </div>
                   </Section>
 
@@ -932,6 +934,31 @@ function PartnerFormModal({
                 emptyLabel="— Nesetat —"
                 options={PAYMENT_OPTIONS}
               />
+
+              <fieldset>
+                <legend className="mb-1 text-xs font-semibold text-slate-700">Metode de plată în magazinul online</legend>
+                <div className="flex flex-wrap gap-4">
+                  {ALL_PAYMENT_METHODS.map((m) => {
+                    const chosen: string[] = form.checkout_payment_methods || [];
+                    return (
+                      <label key={m} className="flex items-center gap-2 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={chosen.includes(m)}
+                          onChange={(e) =>
+                            set("checkout_payment_methods", e.target.checked ? [...chosen, m] : chosen.filter((x) => x !== m))
+                          }
+                        />
+                        {paymentMethodLabel(m)}
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-xs text-slate-700">
+                  Nimic bifat = automat: client nou — card și ramburs; client recurent (are o comandă livrată sau plătită, ori credit) — toate.
+                  „Blocat la facturare” lasă doar card și ramburs.
+                </p>
+              </fieldset>
 
               <div className="flex flex-wrap gap-6">
                 <label className="flex items-center gap-2 text-sm text-slate-700">
