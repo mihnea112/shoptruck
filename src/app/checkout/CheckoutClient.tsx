@@ -1,5 +1,6 @@
 "use client";
 
+import { COUNTIES } from "@/lib/efactura/address";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -36,6 +37,7 @@ interface CheckoutProfile {
   reg_no: string | null;
   address: string | null;
   city: string | null;
+  county: string | null;
   postal_code: string | null;
   country: string | null;
 }
@@ -77,6 +79,7 @@ export default function CheckoutClient() {
     payment_method: "card" as "card" | "transfer",
     shipping_address: "",
     shipping_city: "",
+    shipping_county: "",
     shipping_postal_code: "",
     shipping_country: "România",
     billing_name: "",
@@ -123,6 +126,7 @@ export default function CheckoutClient() {
             ...prev,
             shipping_address: p.address || "",
             shipping_city: p.city || "",
+            shipping_county: p.county || "",
             shipping_postal_code: p.postal_code || "",
             shipping_country: p.country || "România",
             billing_name: p.company_name || p.legal_name || p.display_name || "",
@@ -383,6 +387,24 @@ export default function CheckoutClient() {
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
                     placeholder="București"
                   />
+                </div>
+                <div>
+                  <label htmlFor="shipping_county" className="block text-sm font-medium text-slate-900 mb-1">
+                    Județ *
+                  </label>
+                  <select
+                    id="shipping_county"
+                    name="shipping_county"
+                    value={form.shipping_county}
+                    onChange={handleChange}
+                    required={/^(rom[aâ]nia|ro)?$/i.test(form.shipping_country.trim())}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                  >
+                    <option value="">Alege județul</option>
+                    {COUNTIES.map((c) => (
+                      <option key={c.code} value={c.name}>{c.name}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-900 mb-1">

@@ -14,16 +14,13 @@ export type OrderInvoiceResult =
  */
 export async function createAndSendInvoiceForOrder(orderId: string): Promise<OrderInvoiceResult> {
   const existing = (await sql`
-    SELECT id, anaf_status FROM invoice WHERE order_id = ${orderId}::uuid AND invoice_type = 'definitiva' LIMIT 1
+    SELECT id FROM invoice WHERE order_id = ${orderId}::uuid AND invoice_type = 'definitiva' LIMIT 1
   `) as any[];
 
   let invoiceId: string;
 
   if (existing.length) {
     invoiceId = existing[0].id;
-    if (existing[0].anaf_status === "trimisa" || existing[0].anaf_status === "ok") {
-      return { ok: true, invoiceId, anafStatus: "trimisa" };
-    }
   } else {
     const orders = (await sql`
       SELECT o.id, o.account_id, o.vehicle_id, o.notes, o.delivery_method, o.payment_method
@@ -58,7 +55,7 @@ export async function createAndSendInvoiceForOrder(orderId: string): Promise<Ord
     const invoiceNumber = nextNumRows[0]?.next_num ?? 1;
     const invoiceDate = new Date().toISOString().split("T")[0];
 
-    const taxFrac = Number(orderItems[0]?.tax_rate ?? 0.19);
+    const taxFrac = Number(orderItems[0]?.tax_rate ?? 0.21);
     const taxRatePct = taxFrac <= 1 ? Math.round(taxFrac * 100) : taxFrac;
 
     const inserted = (await sql`

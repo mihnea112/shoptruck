@@ -25,7 +25,7 @@ export async function GET(req: Request) {
           i.delivery_method, i.payment_method, i.plate_no,
           i.total_net, i.total_tax, i.total_gross,
           i.created_at,
-          i.is_b2c, i.anaf_status, i.anaf_status_detail, i.anaf_upload_id,
+          i.is_b2c, i.anaf_status, i.anaf_status_detail, i.anaf_upload_id, i.anaf_env,
           a.display_name AS customer_name,
           a.tax_id AS customer_vat,
           p.full_name AS created_by_name
@@ -44,7 +44,7 @@ export async function GET(req: Request) {
           i.delivery_method, i.payment_method, i.plate_no,
           i.total_net, i.total_tax, i.total_gross,
           i.created_at,
-          i.is_b2c, i.anaf_status, i.anaf_status_detail, i.anaf_upload_id,
+          i.is_b2c, i.anaf_status, i.anaf_status_detail, i.anaf_upload_id, i.anaf_env,
           a.display_name AS customer_name,
           a.tax_id AS customer_vat,
           p.full_name AS created_by_name
@@ -70,8 +70,14 @@ export async function DELETE(req: Request) {
   const id = searchParams.get("id")?.trim();
   if (!id) return json({ error: "id este obligatoriu." }, 400);
 
-  await sql`DELETE FROM invoice_item WHERE invoice_id = ${id}::uuid`;
-  await sql`DELETE FROM invoice WHERE id = ${id}::uuid`;
+  // An invoice registered with ANAF is a fiscal document; test submissions don't count
+  const deleted = await sql`
+    DELETE FROM invoice
+    WHERE id = ${id}::uuid
+      AND NOT (COALESCE(anaf_status, '') IN ('se_trimite', 'trimisa', 'ok') AND COALESCE(anaf_env, 'prod') = 'prod')
+    RETURNING id
+  `;
+  if (!deleted.length) return json({ error: "Factura a fost trimisa la ANAF si nu mai poate fi stearsa." }, 409);
 
   return json({ ok: true });
 }
@@ -160,7 +166,7 @@ export async function POST(req: Request) {
     : null;
 
   // Tax rate from first item
-  const taxFrac = Number(orderItems[0]?.tax_rate ?? 0.19);
+  const taxFrac = Number(orderItems[0]?.tax_rate ?? 0.21);
   const taxRatePct = taxFrac <= 1 ? Math.round(taxFrac * 100) : taxFrac;
 
   // Insert invoice

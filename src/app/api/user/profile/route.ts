@@ -17,7 +17,7 @@ export async function PUT(req: Request) {
     const body = await req.json().catch(() => null);
     if (!body) return json({ error: "Cerere invalidă" }, 400);
 
-    const { firstName, lastName, email, phone, address, city, postalCode, country, companyName, legalName, taxId, regNo } = body;
+    const { firstName, lastName, email, phone, address, city, county, postalCode, country, companyName, legalName, taxId, regNo } = body;
 
     const fullName = `${lastName || ""} ${firstName || ""}`.trim() || null;
     const displayName = companyName || fullName || null;
@@ -40,6 +40,7 @@ export async function PUT(req: Request) {
         reg_no = ${encRegNo},
         billing_line1 = ${encAddress},
         billing_city = ${city || null},
+        billing_county = ${county || null},
         billing_zip = ${postalCode || null},
         billing_country = ${country || null},
         updated_at = now()
@@ -50,7 +51,7 @@ export async function PUT(req: Request) {
     if (updated.length === 0) {
       // No account row yet — create one
       await sql`
-        INSERT INTO account (user_id, kind, display_name, legal_name, full_name, email, phone, tax_id, reg_no, billing_line1, billing_city, billing_zip, billing_country, roles, is_active)
+        INSERT INTO account (user_id, kind, display_name, legal_name, full_name, email, phone, tax_id, reg_no, billing_line1, billing_city, billing_county, billing_zip, billing_country, roles, is_active)
         VALUES (
           ${user.userId}::uuid,
           ${companyName ? "COMPANY" : "INDIVIDUAL"},
@@ -63,6 +64,7 @@ export async function PUT(req: Request) {
           ${encRegNo},
           ${encAddress},
           ${city || null},
+          ${county || null},
           ${postalCode || null},
           ${country || null},
           ARRAY[]::TEXT[],
@@ -84,7 +86,7 @@ export async function GET(req: Request) {
 
     const accRows = await sql`
       SELECT id, kind, display_name, legal_name, full_name, email, phone, tax_id, reg_no,
-             billing_line1, billing_city, billing_zip, billing_country
+             billing_line1, billing_city, billing_county, billing_zip, billing_country
       FROM account
       WHERE user_id = ${user.userId}::uuid
       LIMIT 1
@@ -100,6 +102,7 @@ export async function GET(req: Request) {
         phone: "",
         address: "",
         city: "",
+        county: "",
         postalCode: "",
         country: "România",
         kind: null,
@@ -122,6 +125,7 @@ export async function GET(req: Request) {
       phone: decryptPII(acc.phone) || "",
       address: decryptPII(acc.billing_line1) || "",
       city: acc.billing_city || "",
+      county: acc.billing_county || "",
       postalCode: acc.billing_zip || "",
       country: acc.billing_country || "România",
       kind: kindLower || null,

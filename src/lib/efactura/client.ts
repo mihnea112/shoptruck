@@ -1,170 +1,161 @@
 import "server-only";
 import { XMLParser } from "fast-xml-parser";
 import { getAccessToken } from "./oauth";
-import { isEfacturaEnv } from "./config";
+import { getEfacturaEnv } from "./config";
+import { isZip } from "./zip";
 
 /**
- * Thin wrapper over ANAF's RO e-Factura REST API (OAuth2 variant, api.anaf.ro).
- * Endpoints and response shapes follow ANAF's published "Prezentare servicii web ... RO e-Factura" spec.
+ * Thin wrapper over ANAF's RO e-Factura REST API.
+ * Specs: https://mfinante.gov.ro/static/10/eFactura/{upload,staremesaj,listamesaje,descarcare,validare}.html
  *
- * NOTE: `upload`/`stareMesaj`/`validare` responses are XML with a single <header> element carrying
- * attributes (ExecutionStatus / stare / index_incarcare / id_descarcare / errors). `listaMesajeFactura`
- * returns JSON. `descarcare` returns a raw zip. Attribute names here match ANAF's current spec —
- * verify against the test environment before relying on this in production, ANAF has changed
- * response shapes across versions before.
+ * `upload` and `stareMesaj` answer with an XML <header>; the message list and `validare` answer with
+ * JSON; `descarcare` with a zip. Most failures come back as HTTP 200 with an error in the body.
  */
 
 const xmlParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
+const TIMEOUT_MS = 30_000;
 
-function apiBase() {
-  return `https://api.anaf.ro/${isEfacturaEnv()}/FCTEL/rest`;
-}
+/** Validation and PDF rendering are public and only exist on the production host. */
+const PUBLIC_BASE = "https://webservicesp.anaf.ro/prod/FCTEL/rest";
 
-async function authedFetch(url: string, init: RequestInit = {}) {
+async function authedFetch(path: string, init: RequestInit = {}) {
   const token = await getAccessToken();
-  return fetch(url, {
+  const res = await fetch(`https://api.anaf.ro/${getEfacturaEnv()}/FCTEL/rest/${path}`, {
     ...init,
-    headers: {
-      ...(init.headers || {}),
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("ANAF a refuzat accesul. Reconectează ANAF cu certificatul digital și verifică drepturile în SPV.");
+  }
+  return res;
 }
 
-export type UploadResult =
-  | { ok: true; uploadId: string }
-  | { ok: false; error: string };
+function parseHeader(text: string): { header: any; errors: string } {
+  let header: any = null;
+  try {
+    header = xmlParser.parse(text)?.header ?? null;
+  } catch {
+    // not XML — reported below
+  }
+  const errors = [header?.Errors ?? []].flat().map((e: any) => e?.["@_errorMessage"]).filter(Boolean).join("; ");
+  return { header, errors };
+}
 
-/** Uploads a UBL invoice XML. Pass isB2C=true to use the B2C reporting endpoint instead of the standard B2B one. */
-export async function uploadInvoice(xml: string, cif: string, isB2C: boolean): Promise<UploadResult> {
-  const path = isB2C ? "uploadb2c" : "upload";
+export type UploadResult = { ok: true; uploadId: string } | { ok: false; error: string };
+
+/** Uploads a UBL invoice. B2C invoices have their own endpoint; `foreign` marks a buyer outside Romania. */
+export async function uploadInvoice(
+  xml: string,
+  cif: string,
+  opts: { isB2C: boolean; foreign: boolean }
+): Promise<UploadResult> {
   const params = new URLSearchParams({ standard: "UBL", cif });
-  const res = await authedFetch(`${apiBase()}/${path}?${params.toString()}`, {
+  if (opts.foreign) params.set("extern", "DA");
+  const res = await authedFetch(`${opts.isB2C ? "uploadb2c" : "upload"}?${params}`, {
     method: "POST",
     headers: { "Content-Type": "text/plain" },
     body: xml,
   });
   const text = await res.text();
-
-  if (!res.ok) return { ok: false, error: `HTTP ${res.status}: ${text.slice(0, 500)}` };
-
-  let parsed: any;
-  try {
-    parsed = xmlParser.parse(text);
-  } catch {
-    return { ok: false, error: `Raspuns neasteptat de la ANAF: ${text.slice(0, 500)}` };
-  }
-
-  const header = parsed?.header;
-  if (!header) return { ok: false, error: `Raspuns neasteptat de la ANAF: ${text.slice(0, 500)}` };
-
-  const status = header["@_ExecutionStatus"];
-  if (status === "0" && header["@_index_incarcare"]) {
+  const { header, errors } = parseHeader(text);
+  if (header?.["@_ExecutionStatus"] === "0" && header["@_index_incarcare"]) {
     return { ok: true, uploadId: String(header["@_index_incarcare"]) };
   }
-
-  const errors = header.Errors;
-  const errList = Array.isArray(errors) ? errors : errors ? [errors] : [];
-  const errMsg = errList.map((e: any) => e["@_errorMessage"]).filter(Boolean).join("; ") || text.slice(0, 500);
-  return { ok: false, error: errMsg };
+  return { ok: false, error: errors || `Răspuns neașteptat de la ANAF (HTTP ${res.status}): ${text.slice(0, 300)}` };
 }
 
-export type MessageStatus = "ok" | "nok" | "in_prelucrare" | "eroare";
+export type StatusResult = { stare: "ok" | "nok" | "in_prelucrare"; downloadId?: string; detail?: string };
 
-export type StatusResult = {
-  stare: MessageStatus;
-  downloadId?: string;
-  raw: string;
-};
-
-/** Checks the processing status of a previously uploaded invoice. */
+/** Processing status of an uploaded invoice. Throws when ANAF could not answer, so callers keep the old status. */
 export async function checkStatus(uploadId: string): Promise<StatusResult> {
-  const res = await authedFetch(`${apiBase()}/stareMesaj?id_incarcare=${encodeURIComponent(uploadId)}`);
+  const res = await authedFetch(`stareMesaj?id_incarcare=${encodeURIComponent(uploadId)}`);
   const text = await res.text();
-
-  let parsed: any;
-  try {
-    parsed = xmlParser.parse(text);
-  } catch {
-    return { stare: "eroare", raw: text };
-  }
-
-  const header = parsed?.header;
-  const stareRaw = String(header?.["@_stare"] || "").toLowerCase();
+  const { header, errors } = parseHeader(text);
+  const stare = String(header?.["@_stare"] || "").toLowerCase();
   const downloadId = header?.["@_id_descarcare"] ? String(header["@_id_descarcare"]) : undefined;
 
-  let stare: MessageStatus = "eroare";
-  if (stareRaw === "ok") stare = "ok";
-  else if (stareRaw === "nok") stare = "nok";
-  else if (stareRaw.includes("prelucrare")) stare = "in_prelucrare";
-
-  return { stare, downloadId, raw: text };
+  if (stare === "ok" || stare === "nok") return { stare, downloadId };
+  if (stare === "in prelucrare") return { stare: "in_prelucrare" };
+  if (stare.startsWith("xml cu erori")) return { stare: "nok", detail: header["@_stare"] };
+  throw new Error(errors || `Răspuns neașteptat de la ANAF (HTTP ${res.status}): ${text.slice(0, 300)}`);
 }
 
-export type MesajListItem = {
-  id: string;
-  idSolicitare: string;
-  tip: string;
-  detalii: string;
-  cifEmitent?: string;
-  cifBeneficiar?: string;
-  dataCreare?: string;
-};
+/** Ids of all invoices received in the last 60 days (the longest ANAF keeps them), oldest first. */
+export async function listReceivedMessageIds(cif: string): Promise<string[]> {
+  const endTime = Date.now() - 10_000; // ANAF rejects an end time even slightly in the future
+  const startTime = Date.now() - 60 * 86_400_000 + 600_000;
+  const ids: string[] = [];
 
-/** Lists messages (responses) available for download in the last `days` days for the given CIF. */
-export async function listMessages(cif: string, days: number, filtru?: "E" | "T" | "P" | "R"): Promise<MesajListItem[]> {
-  const params = new URLSearchParams({ zile: String(days), cif });
-  if (filtru) params.set("filtru", filtru);
-  const res = await authedFetch(`${apiBase()}/listaMesajeFactura?${params.toString()}`);
-  const data = await res.json().catch(() => null);
-  const mesaje = data?.mesaje;
-  if (!Array.isArray(mesaje)) return [];
-  return mesaje.map((m: any) => ({
-    id: String(m.id),
-    idSolicitare: String(m.id_solicitare),
-    tip: String(m.tip || ""),
-    detalii: String(m.detalii || ""),
-    cifEmitent: m.cif_emitent,
-    cifBeneficiar: m.cif_beneficiar,
-    dataCreare: m.data_creare,
-  }));
+  for (let page = 1, pages = 1; page <= pages; page++) {
+    const params = new URLSearchParams({
+      startTime: String(startTime),
+      endTime: String(endTime),
+      cif,
+      pagina: String(page),
+      filtru: "P",
+    });
+    const res = await authedFetch(`listaMesajePaginatieFactura?${params}`);
+    const data = await res.json().catch(() => null);
+    if (/nu exista mesaje/i.test(data?.eroare || "")) break;
+    if (!Array.isArray(data?.mesaje)) {
+      throw new Error(`Lista de facturi ANAF: ${data?.eroare || data?.message || `HTTP ${res.status}`}`);
+    }
+    for (const m of data.mesaje) ids.push(String(m.id));
+    pages = Number(data.numar_total_pagini) || 1;
+  }
+  return ids.sort((a, b) => Number(a) - Number(b));
 }
 
-/** Downloads the response zip (signed invoice, or error report, + MF signature) for a message id. */
-export async function downloadResponse(id: string): Promise<Buffer> {
-  const res = await authedFetch(`${apiBase()}/descarcare?id=${encodeURIComponent(id)}`);
-  if (!res.ok) throw new Error(`Descarcare ANAF esuata: HTTP ${res.status}`);
-  const arrayBuffer = await res.arrayBuffer();
-  return Buffer.from(arrayBuffer);
+/** Downloads the zip of a message: the invoice (or the error list) plus the Ministry's signature. */
+export async function downloadMessage(id: string): Promise<Buffer> {
+  const res = await authedFetch(`descarcare?id=${encodeURIComponent(id)}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (isZip(buf)) return buf;
+
+  let error = "";
+  try {
+    const body = JSON.parse(buf.toString("utf8"));
+    error = body.eroare || body.message || "";
+  } catch {
+    // not JSON either
+  }
+  throw new Error(`Descărcare ANAF eșuată: ${error || `HTTP ${res.status}`}`);
 }
 
-export type ValidationResult = { valid: boolean; errors: string[]; raw: string };
+/** Checks a UBL invoice against the CIUS-RO rules. Returns null when the validator is unavailable. */
+export async function validateXml(xml: string): Promise<{ valid: boolean; errors: string[] } | null> {
+  try {
+    const res = await fetch(`${PUBLIC_BASE}/validare/FACT1`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: xml,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const data = await res.json();
+    if (data?.stare === "ok") return { valid: true, errors: [] };
+    if (data?.stare !== "nok") return null;
+    // "tipAssert=E; codEroare=BR-RO-111; ...; textEroare=<text>; expresieValidata=..."
+    const errors = (data.Messages || []).map((m: any) => {
+      const message = String(m?.message || "");
+      const text = message.match(/textEroare=([\s\S]*?)(?:\s#[A-Z]|; expresieValidata=|$)/)?.[1];
+      return (text || message).trim().slice(0, 400);
+    });
+    return { valid: false, errors };
+  } catch {
+    return null;
+  }
+}
 
-/** Validates a UBL XML without submitting it. `standard` is FACT1 (invoice) or FCN (credit note). */
-export async function validateXml(xml: string, standard: "FACT1" | "FCN" = "FACT1"): Promise<ValidationResult> {
-  const res = await authedFetch(`${apiBase()}/validare/${standard}`, {
+/** Renders an invoice as ANAF's standard PDF. */
+export async function renderPdf(xml: string, isCreditNote: boolean): Promise<Buffer> {
+  const res = await fetch(`${PUBLIC_BASE}/transformare/${isCreditNote ? "FCN" : "FACT1"}`, {
     method: "POST",
     headers: { "Content-Type": "text/plain" },
     body: xml,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  const text = await res.text();
-
-  let parsed: any;
-  try {
-    parsed = xmlParser.parse(text);
-  } catch {
-    return { valid: false, errors: [text.slice(0, 1000)], raw: text };
-  }
-
-  const header = parsed?.header;
-  const state = String(header?.["@_stare"] || "").toLowerCase();
-  if (state === "ok") return { valid: true, errors: [], raw: text };
-
-  const errors = header?.Errors;
-  const errList = Array.isArray(errors) ? errors : errors ? [errors] : [];
-  return {
-    valid: false,
-    errors: errList.map((e: any) => e["@_errorMessage"]).filter(Boolean),
-    raw: text,
-  };
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.subarray(0, 4).toString("latin1") !== "%PDF") throw new Error("ANAF nu a putut genera PDF-ul acestei facturi.");
+  return buf;
 }

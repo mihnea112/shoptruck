@@ -5,6 +5,7 @@ import { getUserDiscountPct, applyClassDiscount } from "@/lib/discount";
 import { getValidCodePct } from "@/lib/welcome-discount";
 import { decryptPII, encryptPII } from "@/lib/crypto/pii";
 import { getEpClient, getAppUrl } from "@/lib/euplatesc";
+import { COUNTIES, countryCode } from "@/lib/efactura/address";
 
 function toPublicUrl(path: string | null): string | null {
   if (!path) return null;
@@ -40,7 +41,8 @@ export async function GET(req: Request) {
         a.billing_line1,
         a.billing_city,
         a.billing_zip,
-        a.billing_country
+        a.billing_country,
+        a.billing_county
       FROM account a
       WHERE a.user_id = ${user.userId}::uuid
       LIMIT 1
@@ -62,6 +64,7 @@ export async function GET(req: Request) {
           city: raw.billing_city,
           postal_code: raw.billing_zip,
           country: raw.billing_country,
+          county: raw.billing_county,
         }
       : null;
 
@@ -163,6 +166,7 @@ export async function POST(req: Request) {
     console.log("[checkout POST body]", JSON.stringify(body));
     const shippingAddress = body?.shipping_address?.trim() || "";
     const shippingCity = body?.shipping_city?.trim() || "";
+    const shippingCounty = body?.shipping_county?.trim() || "";
     const shippingPostalCode = body?.shipping_postal_code?.trim() || "";
     const shippingCountry = body?.shipping_country?.trim() || "România";
     const billingName = body?.billing_name?.trim() || "";
@@ -177,6 +181,9 @@ export async function POST(req: Request) {
     if (deliveryMethod === "courier") {
       if (!shippingAddress || !shippingCity) {
         return json({ ok: false, error: "Adresa și orașul sunt obligatorii pentru livrare prin curier." }, 400);
+      }
+      if (countryCode(shippingCountry) === "RO" && !COUNTIES.some((c) => c.name === shippingCounty)) {
+        return json({ ok: false, error: "Selectează județul." }, 400);
       }
     }
     if (deliveryMethod === "pickup" && !pickupWarehouseId) {
@@ -194,6 +201,23 @@ export async function POST(req: Request) {
       return json({ ok: false, error: "Cont inexistent." }, 400);
     }
     const accountId = accounts[0].id;
+
+    // The invoice needs a full address. An account without one takes the delivery address;
+    // one that only lacks the county takes it when the city is the same.
+    if (deliveryMethod === "courier") {
+      await sql`
+        UPDATE account SET
+          billing_line1 = ${encryptPII(shippingAddress)}, billing_city = ${shippingCity},
+          billing_zip = ${shippingPostalCode || null}, billing_county = ${shippingCounty || null},
+          billing_country = ${shippingCountry}, updated_at = now()
+        WHERE id = ${accountId}::uuid AND (COALESCE(billing_line1, '') = '' OR COALESCE(billing_city, '') = '')
+      `;
+      await sql`
+        UPDATE account SET billing_county = ${shippingCounty}, updated_at = now()
+        WHERE id = ${accountId}::uuid AND COALESCE(billing_county, '') = '' AND ${shippingCounty} <> ''
+          AND lower(billing_city) = lower(${shippingCity})
+      `;
+    }
 
     // Fetch cart items with computed prices
     const classDiscountPct = await getUserDiscountPct(user.userId);
@@ -248,7 +272,7 @@ export async function POST(req: Request) {
 
     // Build structured notes with shipping/billing info — encrypt PII fields
     const plainNotes = [
-      `LIVRARE: ${shippingAddress}, ${shippingCity}${shippingPostalCode ? ` ${shippingPostalCode}` : ""}, ${shippingCountry}`,
+      `LIVRARE: ${shippingAddress}, ${shippingCity}${shippingPostalCode ? ` ${shippingPostalCode}` : ""}${shippingCounty ? `, ${shippingCounty}` : ""}, ${shippingCountry}`,
       `TEL: ${phone}`,
       billingName ? `FACTURARE: ${billingName}` : null,
       billingTaxId ? `CUI: ${billingTaxId}` : null,

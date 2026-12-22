@@ -41,7 +41,8 @@ export async function POST(req: Request) {
   const documentNumber = String(body?.documentNumber ?? "").trim() || null;
   const supplierName = String(body?.supplierName ?? "").trim() || null;
   const note = String(body?.note ?? "").trim() || null;
-  const source: string = body?.source === "pdf" ? "pdf" : "manual";
+  const efacturaId = String(body?.efacturaId ?? "").trim() || null;
+  const source: string = efacturaId ? "efactura" : body?.source === "pdf" ? "pdf" : "manual";
 
   if (!Array.isArray(items) || !items.length) {
     return json({ error: "Niciun produs de procesat." }, 400);
@@ -50,14 +51,52 @@ export async function POST(req: Request) {
     return json({ error: "Selectează un depozit." }, 400);
   }
 
+  try {
+    // All or nothing: a failure halfway must not leave part of the stock added
+    return await sql.begin((tx) =>
+      saveReceipt(tx, { items, warehouseId, documentNumber, supplierName, note, source, efacturaId, userId: user.userId })
+    );
+  } catch (e: any) {
+    console.error("[receptie-marfa/process]", e);
+    return json({ error: `Recepția nu a fost salvată: ${e?.message || "eroare internă"}` }, 500);
+  }
+}
+
+type ReceiptInput = {
+  items: ItemInput[];
+  warehouseId: string;
+  documentNumber: string | null;
+  supplierName: string | null;
+  note: string | null;
+  source: string;
+  efacturaId: string | null;
+  userId: string;
+};
+
+async function saveReceipt(sql: any, input: ReceiptInput) {
+  const { items, warehouseId, documentNumber, supplierName, note, source, efacturaId, userId } = input;
+
   // Create the receipt header
   const receiptRows = (await sql`
     INSERT INTO goods_receipt (document_number, supplier_name, note, source, uploaded_by)
-    VALUES (${documentNumber}, ${supplierName}, ${note}, ${source}, ${user.userId}::uuid)
+    VALUES (${documentNumber}, ${supplierName}, ${note}, ${source}, ${userId}::uuid)
     RETURNING id
   `) as any[];
 
   const receiptId = receiptRows[0]?.id;
+
+  // One reception per e-Factura, so the stock is not added twice
+  if (efacturaId) {
+    const linked = await sql`
+      UPDATE efactura_received SET goods_receipt_id = ${receiptId}::uuid
+      WHERE id = ${efacturaId}::uuid AND goods_receipt_id IS NULL
+      RETURNING id
+    `;
+    if (!linked.length) {
+      await sql`DELETE FROM goods_receipt WHERE id = ${receiptId}::uuid`;
+      return json({ error: "Recepția pentru această e-Factură a fost deja făcută." }, 409);
+    }
+  }
 
   const results: Array<{
     code: string;
@@ -103,7 +142,8 @@ export async function POST(req: Request) {
       // ── CREATE new product ──
       const sku = item.code.trim();
       const name = item.name.trim() || sku;
-      const slug = slugify(name) || slugify(sku);
+      // Different parts often share a name ("Suport geam" left/right), and slugs must be unique
+      const slug = [slugify(name).slice(0, 80), slugify(sku)].filter(Boolean).join("-");
 
       const taxRows = (await sql`
         SELECT id FROM tax_rate ORDER BY rate DESC LIMIT 1
@@ -112,7 +152,7 @@ export async function POST(req: Request) {
 
       const inserted = (await sql`
         INSERT INTO product (sku, slug, name, buy_price_net, profit_margin_pct, stock_on_hand, is_active, tax_rate_id, created_by_user_id, uom)
-        VALUES (${sku}, ${slug}, ${name}, ${price}, ${margin}, ${qty}, true, ${taxRateId}::uuid, ${user.userId}::uuid, 'buc')
+        VALUES (${sku}, ${slug}, ${name}, ${price}, ${margin}, ${qty}, true, ${taxRateId}::uuid, ${userId}::uuid, 'buc')
         ON CONFLICT (sku) DO UPDATE SET
           buy_price_net = ${price},
           stock_on_hand = product.stock_on_hand + ${qty},
