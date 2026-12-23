@@ -6,6 +6,7 @@ import { getValidCodePct } from "@/lib/welcome-discount";
 import { decryptPII, encryptPII } from "@/lib/crypto/pii";
 import { getEpClient, getAppUrl } from "@/lib/euplatesc";
 import { COUNTIES, countryCode } from "@/lib/efactura/address";
+import { isValidTaxId } from "@/lib/efactura/buyer";
 import { getAllowedPaymentMethods } from "@/lib/checkout-payments";
 
 function toPublicUrl(path: string | null): string | null {
@@ -198,6 +199,12 @@ export async function POST(req: Request) {
     if (!phone) {
       return json({ ok: false, error: "Telefonul este obligatoriu." }, 400);
     }
+    if (billingTaxId && !isValidTaxId(billingTaxId)) {
+      return json({ ok: false, error: "CUI-ul nu este valid. Verifică cifrele sau lasă câmpul gol dacă nu ai nevoie de factură pe firmă." }, 400);
+    }
+    if (billingTaxId && !billingName) {
+      return json({ ok: false, error: "Completează numele firmei pentru factură." }, 400);
+    }
 
     // Fetch account
     const accounts = await sql`
@@ -297,6 +304,9 @@ export async function POST(req: Request) {
         pickup_warehouse_id,
         payment_method,
         payment_status,
+        billing_name,
+        billing_tax_id,
+        billing_reg_no,
         created_by_user_id
       )
       VALUES (
@@ -307,6 +317,9 @@ export async function POST(req: Request) {
         ${pickupWarehouseId ? pickupWarehouseId : null}::uuid,
         ${paymentMethod},
         ${paymentMethod === "card" ? "pending" : "not_required"},
+        ${billingName || null},
+        ${encryptPII(billingTaxId)},
+        ${billingTaxId ? encryptPII(billingRegNo) : null},
         ${user.userId}::uuid
       )
       RETURNING id

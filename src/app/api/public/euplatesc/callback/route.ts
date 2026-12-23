@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { getEpClient } from "@/lib/euplatesc";
 import { createAndSendInvoiceForOrder } from "@/lib/efactura/orderInvoice";
+import { getEfacturaEnv } from "@/lib/efactura/config";
 
 export async function POST(req: Request) {
   try {
@@ -10,8 +11,6 @@ export async function POST(req: Request) {
     formData.forEach((value, key) => {
       raw[key] = String(value);
     });
-
-    console.log("[EuPlatesc callback] raw params:", JSON.stringify(raw));
 
     // EuPlatesc POSTs snake_case; the library expects camelCase
     const mapped = {
@@ -41,45 +40,52 @@ export async function POST(req: Request) {
       cce: raw.cce,
     };
 
-    const result = getEpClient().checkResponse(mapped as any);
+    const ep = getEpClient();
+    const result = ep.checkResponse(mapped as any);
+    const orderId = mapped.invoiceId;
+    const epId = mapped.epId;
 
-    console.log("[EuPlatesc callback] checkResponse result:", JSON.stringify(result));
+    // Anyone can POST here: without a valid signature the message says nothing about the payment
+    if (result.response === "invalid") {
+      console.error("[EuPlatesc callback] Invalid signature, ignored. Order:", orderId, "fields:", Object.keys(raw).join(","));
+      return new NextResponse("Invalid signature", { status: 400, headers: { "Content-Type": "text/plain" } });
+    }
 
-    const invoiceId = raw.invoice_id || "";
-    const epId = raw.ep_id || "";
-
-    if (!invoiceId) {
+    if (!orderId) {
       console.error("[EuPlatesc callback] No invoice_id in params");
       return new NextResponse("OK", { status: 200, headers: { "Content-Type": "text/plain" } });
     }
 
-    // action "0" means success in EuPlatesc
-    const isSuccess = (result.success && result.response === "complete") || raw.action === "0";
-
-    if (isSuccess) {
+    if (result.success && result.response === "complete") {
       await sql`
         UPDATE public."order"
         SET payment_status = 'paid', ep_id = ${epId}
-        WHERE id = ${invoiceId}::uuid
+        WHERE id = ${orderId}::uuid
       `;
-      console.log("[EuPlatesc callback] Order PAID:", invoiceId);
+      console.log("[EuPlatesc callback] Order PAID:", orderId);
 
-      try {
-        const invoiceResult = await createAndSendInvoiceForOrder(invoiceId);
-        console.log("[EuPlatesc callback] e-Factura result:", JSON.stringify(invoiceResult));
-      } catch (e: any) {
-        // Payment already succeeded — an e-Factura failure here must not affect the order.
-        // The admin can retry the send manually from /admin/facturi, or the cron poller
-        // will pick up anything that did make it to "trimisa".
-        console.error("[EuPlatesc callback] e-Factura auto-send failed:", e?.message);
+      if (ep.testMode && getEfacturaEnv() === "prod") {
+        // No money moved, and EuPlatesc's test key is public
+        console.warn("[EuPlatesc callback] Test payment: no fiscal invoice issued for", orderId);
+      } else {
+        try {
+          const invoiceResult = await createAndSendInvoiceForOrder(orderId);
+          console.log("[EuPlatesc callback] e-Factura result:", JSON.stringify(invoiceResult));
+        } catch (e: any) {
+          // Payment already succeeded — an e-Factura failure here must not affect the order.
+          // The admin can retry the send manually from /admin/facturi, or the cron poller
+          // will pick up anything that did make it to "trimisa".
+          console.error("[EuPlatesc callback] e-Factura auto-send failed:", e?.message);
+        }
       }
     } else {
+      // A late message about an earlier failed attempt must not undo a successful payment
       await sql`
         UPDATE public."order"
         SET payment_status = 'failed', ep_id = ${epId}
-        WHERE id = ${invoiceId}::uuid
+        WHERE id = ${orderId}::uuid AND payment_status IS DISTINCT FROM 'paid'
       `;
-      console.log("[EuPlatesc callback] Order FAILED:", invoiceId, "action:", raw.action);
+      console.log("[EuPlatesc callback] Order FAILED:", orderId, "action:", raw.action);
     }
 
     return new NextResponse("OK", {

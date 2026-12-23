@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/api";
 import { sql } from "@/lib/db";
-import { decryptPII } from "@/lib/crypto/pii";
+import { invoiceBuyer } from "@/lib/efactura/buyer";
 import { nextInvoiceNumber, romanianDate, type InvoiceType } from "@/lib/invoice-number";
 
 function json(data: any, status = 200) {
@@ -27,13 +27,16 @@ export async function GET(req: Request) {
           i.total_net, i.total_tax, i.total_gross,
           i.created_at,
           i.is_b2c, i.anaf_status, i.anaf_status_detail, i.anaf_upload_id, i.anaf_env,
-          a.display_name AS customer_name,
-          a.tax_id AS customer_vat,
+          a.kind AS account_kind, a.display_name, a.legal_name, a.tax_id, a.reg_no,
+          o.billing_name AS order_billing_name, o.billing_tax_id AS order_billing_tax_id, o.billing_reg_no AS order_billing_reg_no,
           p.full_name AS created_by_name
         FROM invoice i
         JOIN account a ON a.id = i.account_id
+        LEFT JOIN "order" o ON o.id = i.order_id
         LEFT JOIN profile p ON p.user_id = i.created_by
         WHERE a.display_name ILIKE ${like}
+           OR a.legal_name ILIKE ${like}
+           OR o.billing_name ILIKE ${like}
            OR i.series || ' ' || i.number::text ILIKE ${like}
            OR i.number::text = ${q}
         ORDER BY i.created_at DESC
@@ -46,20 +49,28 @@ export async function GET(req: Request) {
           i.total_net, i.total_tax, i.total_gross,
           i.created_at,
           i.is_b2c, i.anaf_status, i.anaf_status_detail, i.anaf_upload_id, i.anaf_env,
-          a.display_name AS customer_name,
-          a.tax_id AS customer_vat,
+          a.kind AS account_kind, a.display_name, a.legal_name, a.tax_id, a.reg_no,
+          o.billing_name AS order_billing_name, o.billing_tax_id AS order_billing_tax_id, o.billing_reg_no AS order_billing_reg_no,
           p.full_name AS created_by_name
         FROM invoice i
         JOIN account a ON a.id = i.account_id
+        LEFT JOIN "order" o ON o.id = i.order_id
         LEFT JOIN profile p ON p.user_id = i.created_by
         ORDER BY i.created_at DESC
         LIMIT ${limit} OFFSET ${offset}
       `) as any[]);
 
-  const items = rows.map((r: any) => ({
-    ...r,
-    customer_vat: decryptPII(r.customer_vat) || r.customer_vat,
-  }));
+  const items = rows.map((r: any) => {
+    const {
+      account_kind, display_name, legal_name, tax_id, reg_no,
+      order_billing_name, order_billing_tax_id, order_billing_reg_no, ...invoice
+    } = r;
+    const buyer = invoiceBuyer({
+      account_kind, display_name, legal_name, tax_id, reg_no,
+      order_billing_name, order_billing_tax_id, order_billing_reg_no,
+    });
+    return { ...invoice, customer_name: buyer.name, customer_vat: buyer.taxId || null };
+  });
   return json({ ok: true, items });
 }
 

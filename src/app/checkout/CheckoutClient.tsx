@@ -77,7 +77,6 @@ export default function CheckoutClient() {
   const [codePct, setCodePct] = useState(0);
   const [codeMsg, setCodeMsg] = useState("");
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [accountKind, setAccountKind] = useState<string | null>(null);
   const [paymentMethods, setPaymentMethods] = useState<CheckoutPaymentMethod[]>(NEW_CLIENT_PAYMENT_METHODS);
 
   const [form, setForm] = useState({
@@ -133,7 +132,7 @@ export default function CheckoutClient() {
         const p: CheckoutProfile | null = data.profile;
         if (p && !profileLoaded.current) {
           profileLoaded.current = true;
-          setAccountKind(p.kind);
+          const isCompany = p.kind?.toLowerCase() === "company";
           setForm((prev) => ({
             ...prev,
             shipping_address: p.address || "",
@@ -141,9 +140,10 @@ export default function CheckoutClient() {
             shipping_county: p.county || "",
             shipping_postal_code: p.postal_code || "",
             shipping_country: p.country || "România",
-            billing_name: p.company_name || p.legal_name || p.display_name || "",
-            billing_tax_id: p.tax_id || "",
-            billing_reg_no: p.reg_no || "",
+            billing_name: p.legal_name || p.company_name || p.display_name || "",
+            // A personal account may hold a CNP here, which is not a company's CUI
+            billing_tax_id: isCompany ? p.tax_id || "" : "",
+            billing_reg_no: isCompany ? p.reg_no || "" : "",
             phone: p.phone || "",
           }));
         }
@@ -484,34 +484,30 @@ export default function CheckoutClient() {
                   placeholder="SC Exemplu SRL"
                 />
               </div>
-              {accountKind?.toLowerCase() === "company" && (
-                <>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-900 mb-1">
-                      CUI / CIF
-                    </label>
-                    <input
-                      name="billing_tax_id"
-                      value={form.billing_tax_id}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
-                      placeholder="RO12345678"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-900 mb-1">
-                      Nr. Reg. Com.
-                    </label>
-                    <input
-                      name="billing_reg_no"
-                      value={form.billing_reg_no}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
-                      placeholder="J40/1234/2024"
-                    />
-                  </div>
-                </>
-              )}
+              <div>
+                <label className="block text-sm font-medium text-slate-900 mb-1">
+                  CUI / CIF (doar pentru firme)
+                </label>
+                <input
+                  name="billing_tax_id"
+                  value={form.billing_tax_id}
+                  onChange={handleChange}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                  placeholder="RO12345678"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-900 mb-1">
+                  Nr. Reg. Com. (doar pentru firme)
+                </label>
+                <input
+                  name="billing_reg_no"
+                  value={form.billing_reg_no}
+                  onChange={handleChange}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 outline-none"
+                  placeholder="J40/1234/2024"
+                />
+              </div>
             </div>
           </section>
 

@@ -6,6 +6,7 @@ import { buildInvoiceXml } from "./ubl";
 import { uploadInvoice, validateXml, checkStatus, downloadMessage } from "./client";
 import { getEfacturaEnv, getSeller } from "./config";
 import { resolveAddress } from "./address";
+import { invoiceBuyer } from "./buyer";
 import { unzip } from "./zip";
 
 async function loadInvoice(id: string) {
@@ -14,11 +15,13 @@ async function loadInvoice(id: string) {
       i.id, i.invoice_type, i.series, i.number, i.invoice_date::text, i.due_date::text,
       i.tax_rate_pct, i.total_tax, i.payment_method,
       i.anaf_upload_id, i.anaf_status, i.anaf_status_detail, i.anaf_env, i.anaf_checked_at,
-      a.kind AS account_kind, a.display_name, a.legal_name, a.tax_id, a.is_vat_payer,
+      a.kind AS account_kind, a.display_name, a.legal_name, a.tax_id, a.reg_no, a.is_vat_payer,
+      o.billing_name AS order_billing_name, o.billing_tax_id AS order_billing_tax_id, o.billing_reg_no AS order_billing_reg_no,
       a.billing_line1, a.billing_city, a.billing_zip, a.billing_country,
       COALESCE(NULLIF(a.billing_county, ''), p.county) AS billing_county
     FROM invoice i
     JOIN account a ON a.id = i.account_id
+    LEFT JOIN "order" o ON o.id = i.order_id
     LEFT JOIN LATERAL (
       SELECT county FROM partner WHERE account_id = a.id AND county <> '' LIMIT 1
     ) p ON true
@@ -63,7 +66,8 @@ export async function sendInvoiceToAnaf(invoiceId: string): Promise<SendResult> 
   if (!(await claim(invoiceId))) return { ok: false, error: "Factura a fost deja trimisa la ANAF." };
 
   let xml: string | null = null;
-  const isB2C = String(inv.account_kind || "").toUpperCase() !== "COMPANY";
+  const buyer = invoiceBuyer(inv);
+  const isB2C = !buyer.isCompany;
 
   const fail = async (error: string, validationErrors?: string[]): Promise<SendResult> => {
     await sql`
@@ -82,7 +86,7 @@ export async function sendInvoiceToAnaf(invoiceId: string): Promise<SendResult> 
     `) as any[];
     if (!items.length) return await fail("Factura nu are produse.");
 
-    const taxId = (decryptPII(inv.tax_id) || "").replace(/\s/g, "").toUpperCase();
+    const { taxId } = buyer;
     if (!isB2C && !taxId) return await fail("Lipsește CUI-ul clientului.");
 
     const resolved = resolveAddress({
@@ -104,9 +108,9 @@ export async function sendInvoiceToAnaf(invoiceId: string): Promise<SendResult> 
       paymentMethod: inv.payment_method,
       customer: {
         isCompany: !isB2C,
-        name: inv.legal_name || inv.display_name,
+        name: buyer.name,
         cif: taxId.startsWith(address.country) ? taxId.slice(2) : taxId,
-        isVatPayer: Boolean(inv.is_vat_payer) || taxId.startsWith(address.country),
+        isVatPayer: buyer.isVatPayer || taxId.startsWith(address.country),
         address,
       },
       lines: items.map((it: any) => ({
